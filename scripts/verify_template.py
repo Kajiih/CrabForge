@@ -1,0 +1,398 @@
+#!/usr/bin/env python3
+"""Render and verify all CrabForge template variants, Day-2 Copier updates, and presets."""
+
+# omni:disable-file [repeated-literal] -- CLI flags, git arguments, and fixture paths read clearest inline in a verification harness
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import datetime
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections.abc import Iterable, Mapping, Sequence
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+COMMAND_TIMEOUT = datetime.timedelta(minutes=10)
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class Variant:
+    """One canonical CrabForge template variant to render and verify."""
+
+    name: str
+    answers: Mapping[str, str | bool]
+    expected_present: Sequence[str]
+    expected_absent: Sequence[str]
+    has_wheel: bool = False
+
+
+VARIANTS: tuple[Variant, ...] = (
+    Variant(
+        name="cli-wheel",
+        answers={
+            "package_name": "demo-config-sync",
+            "description": "Demo CLI with Python wheel packaging",
+            "project_type": "cli",
+            "python_wheel": True,
+            "github_owner": "Kajiih",
+            "github_repo": "demo-config-sync",
+            "author_name": "Julian Paquerot",
+            "license": "MIT",
+            "publish_crates_io": False,
+            "publish_pypi": True,
+        },
+        expected_present=(
+            ".copier-answers.yml",
+            ".github/renovate.json",
+            ".github/zizmor.yml",
+            ".github/workflows/ci.yml",
+            ".github/workflows/release.yml",
+            "pyproject.toml",
+            "crates/demo-config-sync-py/Cargo.toml",
+            "crates/demo-config-sync-py/src/lib.rs",
+            "src/architecture.rs",
+            "src/cli.rs",
+            "src/bin/demo-config-sync.rs",
+            "tests/architecture_conformance.rs",
+            "tests/wheel/conftest.py",
+            "tests/wheel/test_wheel.py",
+        ),
+        expected_absent=("src/core.rs",),
+        has_wheel=True,
+    ),
+    Variant(
+        name="cli-only",
+        answers={
+            "package_name": "demo-bin",
+            "description": "Demo standalone CLI without Python wheel",
+            "project_type": "cli",
+            "python_wheel": False,
+            "github_owner": "Kajiih",
+            "github_repo": "demo-bin",
+            "author_name": "Julian Paquerot",
+            "license": "Apache-2.0",
+            "publish_crates_io": True,
+        },
+        expected_present=(
+            ".copier-answers.yml",
+            ".github/workflows/ci.yml",
+            ".github/workflows/release.yml",
+            "src/architecture.rs",
+            "src/cli.rs",
+            "src/bin/demo-bin.rs",
+            "tests/architecture_conformance.rs",
+        ),
+        expected_absent=(
+            "pyproject.toml",
+            "crates",
+            "tests/wheel",
+            "src/core.rs",
+        ),
+    ),
+    Variant(
+        name="library",
+        answers={
+            "package_name": "demo-lib",
+            "description": "Demo Rust library crate",
+            "project_type": "library",
+            "github_owner": "Kajiih",
+            "github_repo": "demo-lib",
+            "author_name": "Julian Paquerot",
+            "license": "MIT OR Apache-2.0",
+            "publish_crates_io": True,
+        },
+        expected_present=(
+            ".copier-answers.yml",
+            ".github/workflows/ci.yml",
+            ".github/workflows/release.yml",
+            "src/architecture.rs",
+            "src/core.rs",
+            "tests/architecture_conformance.rs",
+        ),
+        expected_absent=(
+            "pyproject.toml",
+            "crates",
+            "tests/wheel",
+            "src/cli.rs",
+            "src/bin",
+        ),
+    ),
+)
+
+
+def main() -> int:
+    """Parse CLI flags and run Renovate, template matrix, wheel, zizmor, and update checks."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--with-wheel",
+        action="store_true",
+        help="Also build release binary, maturin wheel/sdist, and run pytest tests/wheel.",
+    )
+    parser.add_argument(
+        "--with-zizmor",
+        action="store_true",
+        help="Run `zizmor --offline` on CrabForge and every rendered project.",
+    )
+    args = parser.parse_args()
+
+    _verify_renovate_preset()
+
+    if args.with_zizmor:
+        print("[zizmor] Auditing CrabForge workflows", flush=True)
+        _run([*_zizmor_cmd(), "--offline", "."], cwd=REPO_ROOT)
+
+    print("[2/4] Rendering and verifying template variants", flush=True)
+    with tempfile.TemporaryDirectory(prefix="crabforge-verify-") as tmp:
+        workspace_root = pathlib.Path(tmp)
+        tmpl_repo = _snapshot_template_repo(workspace_root)
+        for variant in VARIANTS:
+            _verify_variant(
+                variant=variant,
+                tmpl_repo=tmpl_repo,
+                workspace_root=workspace_root,
+                with_wheel=args.with_wheel,
+                with_zizmor=args.with_zizmor,
+            )
+        _verify_copier_update(tmpl_repo=tmpl_repo, workspace_root=workspace_root)
+
+    print("[4/4] All CrabForge template checks passed!", flush=True)
+    return 0
+
+
+def _verify_renovate_preset() -> None:
+    print("[1/4] Validating Renovate preset default.json", flush=True)
+    preset = json.loads((REPO_ROOT / "default.json").read_text(encoding="utf-8"))
+    if "extends" not in preset or "packageRules" not in preset:
+        raise SystemExit("default.json must declare 'extends' and 'packageRules'")
+
+
+def _snapshot_template_repo(workspace_root: pathlib.Path) -> pathlib.Path:
+    """Create a clean tagged git snapshot of the live CrabForge working tree."""
+    tmpl_repo = workspace_root / "template-origin"
+    shutil.copytree(
+        REPO_ROOT,
+        tmpl_repo,
+        ignore=shutil.ignore_patterns(".git", ".jj", "target", "dist", "__pycache__", ".venv", "scratch"),
+    )
+    _git(["init", "-b", "main"], cwd=tmpl_repo)
+    _git(["add", "."], cwd=tmpl_repo)
+    _git(["commit", "-m", "v0.1.0"], cwd=tmpl_repo)
+    _git(["tag", "v0.1.0"], cwd=tmpl_repo)
+    return tmpl_repo
+
+
+def _verify_variant(
+    *,
+    variant: Variant,
+    tmpl_repo: pathlib.Path,
+    workspace_root: pathlib.Path,
+    with_wheel: bool,
+    with_zizmor: bool,
+) -> None:
+    """Render one CrabForge variant and run all Rust, omnicoach, zizmor, and wheel checks.
+
+    Args:
+        variant: Template variant answers and expected filesystem layout.
+        tmpl_repo: Local tagged Git snapshot of the CrabForge template repository.
+        workspace_root: Temporary directory under which the variant is rendered.
+        with_wheel: When true, build and verify the maturin wheel and sdist if enabled.
+        with_zizmor: When true, audit rendered GitHub workflows offline with zizmor.
+    """
+    print(f"[variant: {variant.name}] Rendering and verifying", flush=True)
+    dest = workspace_root / variant.name
+    dest.mkdir()
+
+    cmd = [*_copier_cmd(), "copy", "--defaults"]
+    for key, value in variant.answers.items():
+        rendered_val = str(value).lower() if isinstance(value, bool) else str(value)
+        cmd.extend(["--data", f"{key}={rendered_val}"])
+    cmd.extend([str(tmpl_repo), str(dest)])
+    _run(cmd, cwd=workspace_root)
+
+    _assert_layout(dest, variant)
+    if variant.answers["license"] == "MIT OR Apache-2.0":
+        license_text = (dest / "LICENSE").read_text(encoding="utf-8")
+        if "MIT License" not in license_text or "Apache License" not in license_text:
+            raise SystemExit(f"[{variant.name}] Dual license missing MIT or Apache-2.0 text")
+    json.loads((dest / ".github" / "renovate.json").read_text(encoding="utf-8"))
+
+    _run(["cargo", "fmt", "--check"], cwd=dest)
+    _run(["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"], cwd=dest)
+    _run(["cargo", "test", "--workspace"], cwd=dest)
+    doc_env = {"RUSTDOCFLAGS": "-D warnings"}
+    _run(["cargo", "doc", "--workspace", "--no-deps"], cwd=dest, extra_env=doc_env)
+    _run(
+        ["cargo", "doc", "--workspace", "--no-deps", "--document-private-items"],
+        cwd=dest,
+        extra_env=doc_env,
+    )
+    _run([*_omnicoach_cmd(), "code"], cwd=dest)
+
+    if with_zizmor:
+        _run([*_zizmor_cmd(), "--offline", "."], cwd=dest)
+
+    if with_wheel and variant.has_wheel:
+        _verify_wheel_build(dest, str(variant.answers["package_name"]))
+
+
+def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
+    """Assert expected files exist, excluded files are absent, and caller workflows kept refs."""
+    for rel in variant.expected_present:
+        if not (dest / rel).exists():
+            raise SystemExit(f"[{variant.name}] Missing expected path: {rel}")
+    for rel in variant.expected_absent:
+        if (dest / rel).exists():
+            raise SystemExit(f"[{variant.name}] Unexpected path exists: {rel}")
+    for workflow in ("ci.yml", "release.yml"):
+        text = (dest / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+        if "${{" not in text:
+            raise SystemExit(f"[{variant.name}] {workflow} lost GitHub Actions expression")
+        if "@v0.1.0" not in text:
+            raise SystemExit(f"[{variant.name}] {workflow} missing expected @v0.1.0 ref")
+
+
+def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:
+    _run(["cargo", "build", "--locked", "--release", "--bin", pkg_name], cwd=dest)
+    _run(
+        ["uvx", "--from", "maturin>=1.15,<2.0", "maturin", "build", "--release", "--locked", "--out", "dist/wheels"],
+        cwd=dest,
+    )
+    _run(
+        ["uvx", "--from", "maturin>=1.15,<2.0", "maturin", "sdist", "--out", "dist/sdist"],
+        cwd=dest,
+    )
+    _run(
+        [
+            "uv",
+            "run",
+            "--no-project",
+            "--with",
+            "pytest>=8.3,<10",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "tests/wheel",
+            "--wheel-dir",
+            "dist/wheels",
+            "--sdist-dir",
+            "dist/sdist",
+            "--reference-binary",
+            f"target/release/{pkg_name}",
+        ],
+        cwd=dest,
+    )
+
+
+def _verify_copier_update(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path) -> None:
+    """Verify Day-2 `copier update` propagates template changes without overwriting user files."""
+    print("[3/4] Verifying Day-2 copier update preserves user-owned files", flush=True)
+    project = workspace_root / "update-target"
+    project.mkdir()
+    _git(["init", "-b", "main"], cwd=project)
+
+    copy_cmd = [*_copier_cmd(), "copy", "--defaults"]
+    for key, value in VARIANTS[1].answers.items():
+        rendered_val = str(value).lower() if isinstance(value, bool) else str(value)
+        copy_cmd.extend(["--data", f"{key}={rendered_val}"])
+    copy_cmd.extend([str(tmpl_repo), str(project)])
+    _run(copy_cmd, cwd=workspace_root)
+
+    readme_sentinel = "Custom project documentation owned by user.\n"
+    (project / "README.md").write_text(readme_sentinel, encoding="utf-8")
+    cli_path = project / "src" / "cli.rs"
+    cli_custom = cli_path.read_text(encoding="utf-8") + "\n// Custom user code marker\n"
+    cli_path.write_text(cli_custom, encoding="utf-8")
+    bin_path = project / "src" / "bin" / "demo-bin.rs"
+    bin_custom = bin_path.read_text(encoding="utf-8") + "\n// Custom bin marker\n"
+    bin_path.write_text(bin_custom, encoding="utf-8")
+    _git(["add", "."], cwd=project)
+    _git(["commit", "-m", "Initial project + user edits"], cwd=project)
+
+    clippy_tmpl = tmpl_repo / "template" / "clippy.toml"
+    clippy_tmpl.write_text(
+        clippy_tmpl.read_text(encoding="utf-8") + "\n# Updated in v0.2.0\n",
+        encoding="utf-8",
+    )
+    _git(["add", "."], cwd=tmpl_repo)
+    _git(["commit", "-m", "v0.2.0"], cwd=tmpl_repo)
+    _git(["tag", "v0.2.0"], cwd=tmpl_repo)
+
+    _run([*_copier_cmd(), "update", "--defaults", "--skip-answered"], cwd=project)
+
+    if "# Updated in v0.2.0" not in (project / "clippy.toml").read_text(encoding="utf-8"):
+        raise SystemExit("copier update did not propagate upstream clippy.toml change")
+    if (project / "README.md").read_text(encoding="utf-8") != readme_sentinel:
+        raise SystemExit("copier update overwrote user-owned README.md")
+    if cli_path.read_text(encoding="utf-8") != cli_custom:
+        raise SystemExit("copier update overwrote user-owned src/cli.rs")
+    if bin_path.read_text(encoding="utf-8") != bin_custom:
+        raise SystemExit("copier update overwrote user-owned src/bin/demo-bin.rs")
+    if "@v0.2.0" not in (project / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"):
+        raise SystemExit("copier update did not advance reusable workflow ref to @v0.2.0")
+
+
+def _git(args: Iterable[str], *, cwd: pathlib.Path) -> None:
+    _run(
+        [
+            "git",
+            "-c",
+            "user.name=CrabForge Test",
+            "-c",
+            "user.email=test@crabforge.local",
+            *args,
+        ],
+        cwd=cwd,
+    )
+
+
+def _copier_cmd() -> Sequence[str]:
+    if shutil.which("copier"):
+        return ("copier",)
+    return ("uvx", "--from", "copier>=9.4,<10", "copier")
+
+
+def _omnicoach_cmd() -> Sequence[str]:
+    if shutil.which("omnicoach"):
+        return ("omnicoach",)
+    return ("uvx", "omnicoach")
+
+
+def _zizmor_cmd() -> Sequence[str]:
+    if shutil.which("zizmor"):
+        return ("zizmor",)
+    return ("uvx", "zizmor")
+
+
+def _run(
+    cmd: Sequence[str],
+    *,
+    cwd: pathlib.Path,
+    extra_env: Mapping[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    if extra_env:
+        env.update(extra_env)
+    print(f"  $ {' '.join(cmd)}", flush=True)
+    completed = subprocess.run(
+        cmd,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        timeout=COMMAND_TIMEOUT.total_seconds(),
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise SystemExit(f"Command failed ({completed.returncode}) in {cwd}: {' '.join(cmd)}")
+    return completed
+
+
+if __name__ == "__main__":
+    sys.exit(main())

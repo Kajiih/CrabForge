@@ -1,0 +1,22 @@
+# Agent Guidelines for CrabForge
+
+## Verification Scope
+
+Before committing changes to `CrabForge`, run the full local verification matrix:
+
+```bash
+python3 scripts/verify_template.py --with-wheel
+```
+
+If `zizmor` is installed locally, pass `--with-zizmor` as well.
+
+## Template Invariants
+
+- **Keep the template pure (no Copier `_tasks` or `_migrations` shell scripts):** Downstream Renovate updates must work without `--trust` / `allowScripts`.
+- **Keep `zizmor` happy everywhere:**
+  - All third-party actions inside `.github/workflows/*.yml` must remain 40-char SHA-pinned with version comments.
+  - Never interpolate `${{ inputs.* }}` or `${{ matrix.* }}` directly inside `run:` shell blocks—always pass through `env:`.
+  - Never use `secrets: inherit` in caller workflows.
+  - Never enable shared Cargo caches (`Swatinem/rust-cache`, `sccache`) in `rust-release.yml`.
+- **Preserve Apple Silicon Mach-O signatures:** Never add `strip = "symbols"` to `template/Cargo.toml.jinja` `[profile.release]`. Strip Linux binaries and Linux wheels explicitly in `rust-release.yml`.
+- **Every `copier.yml` branch must be covered by `scripts/verify_template.py`:** Whenever adding a prompt or conditional path, add or extend a canonical variant in `VARIANTS` so CI exercises it.
