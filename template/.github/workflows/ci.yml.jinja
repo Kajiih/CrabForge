@@ -1,0 +1,34 @@
+{%- set raw_ref = _copier_answers._commit | default('main', true) -%}
+{%- set wf_ref = raw_ref if (raw_ref | regex_search('^(v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?|[0-9a-f]{40})\\Z')) else 'main' -%}
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+{% raw %}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+{% endraw %}
+
+jobs:
+  ci:
+    uses: Kajiih/CrabForge/.github/workflows/rust-ci.yml@{{ wf_ref }}
+    permissions:
+      contents: read
+    with:
+{% if project_type == 'cli' %}
+      bin_name: "{{ package_name }}"
+      python_wheel: {{ python_wheel | lower }}
+      check_musl: true
+{% else %}
+      python_wheel: false
+      check_musl: false
+{% endif %}
+      check_publish: {{ publish_crates_io | lower }}
+      check_omnicoach: true

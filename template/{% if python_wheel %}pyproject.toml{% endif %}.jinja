@@ -1,0 +1,38 @@
+[project]
+name = "{{ package_name }}"
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+{% if license in ['MIT', 'MIT OR Apache-2.0'] %}
+    "License :: OSI Approved :: MIT License",
+{% endif %}
+{% if license in ['Apache-2.0', 'MIT OR Apache-2.0'] %}
+    "License :: OSI Approved :: Apache Software License",
+{% endif %}
+    "Operating System :: OS Independent",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Rust",
+]
+dynamic = ["description", "keywords", "license", "readme", "urls", "version"]
+
+[project.scripts]
+{{ package_name }} = "{{ crate_name }}._cli:main"
+
+[build-system]
+requires = ["maturin>=1.15,<2.0"]
+build-backend = "maturin"
+
+[tool.maturin]
+bindings = "pyo3"
+include = [
+    { path = "Cargo.lock", format = "sdist" },
+    { path = "LICENSE", format = "sdist" },
+    { path = "README.md", format = "sdist" },
+    { path = "clippy.toml", format = "sdist" },
+]
+manifest-path = "crates/{{ package_name }}-py/Cargo.toml"
+module-name = "{{ crate_name }}._{{ crate_name }}"
+python-source = "crates/{{ package_name }}-py/python"

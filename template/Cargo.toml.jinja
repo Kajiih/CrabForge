@@ -1,0 +1,107 @@
+[package]
+name = "{{ package_name }}"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+readme = "README.md"
+repository.workspace = true
+license.workspace = true
+keywords.workspace = true
+categories.workspace = true
+include = ["/LICENSE", "/README.md", "/src/**"]
+{% if project_type == 'cli' %}
+default-run = "{{ package_name }}"
+autobins = false
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }{ archive-suffix }"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-x86_64-unknown-linux-musl{ archive-suffix }"
+
+[package.metadata.binstall.overrides.aarch64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-aarch64-unknown-linux-musl{ archive-suffix }"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
+{% endif %}
+
+[workspace]
+resolver = "3"
+{% if python_wheel %}
+members = [".", "crates/{{ package_name }}-py"]
+{% else %}
+members = ["."]
+{% endif %}
+default-members = ["."]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+description = "{{ description | replace('\\', '\\\\') | replace('"', '\\"') }}"
+repository = "https://github.com/{{ github_owner }}/{{ github_repo }}"
+license = "{{ license }}"
+{% if project_type == 'cli' %}
+keywords = ["cli", "rust"]
+categories = ["command-line-utilities"]
+{% else %}
+keywords = ["rust"]
+categories = ["development-tools"]
+{% endif %}
+
+[workspace.lints.clippy]
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+cargo = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+expect_used = "deny"
+multiple_crate_versions = "allow"
+nursery = { level = "deny", priority = -1 }
+panic = "deny"
+pedantic = { level = "deny", priority = -1 }
+todo = "deny"
+undocumented_unsafe_blocks = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+
+[workspace.lints.rust]
+dead_code = "deny"
+missing_docs = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unsafe_code = "deny"
+unused = { level = "deny", priority = -1 }
+unused_qualifications = "deny"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+
+[lib]
+name = "{{ crate_name }}"
+path = "src/lib.rs"
+{% if project_type == 'cli' %}
+
+[[bin]]
+name = "{{ package_name }}"
+path = "src/bin/{{ package_name }}.rs"
+{% endif %}
+
+[dependencies]
+{% if project_type == 'cli' %}
+clap = { version = "4.6", features = ["derive"] }
+{% endif %}
+strum = { version = "0.28", features = ["derive"] }
+
+[dev-dependencies]
+pretty_assertions = "1.4"
+
+[lints]
+workspace = true
+
+[profile.release]
+# Preserve Mach-O linker ad-hoc LC_CODE_SIGNATURE on Apple Silicon binaries and cdylib wheels;
+# Linux standalone binaries (`strip`) and Linux manylinux_2_28 wheels (`maturin --strip`) strip
+# symbols explicitly in CrabForge's reusable `rust-release.yml`.
+lto = "fat"

@@ -1,0 +1,128 @@
+_min_copier_version: "9.4.0"
+_subdirectory: "template"
+_envops:
+  trim_blocks: true
+
+_skip_if_exists:
+  - README.md
+  - src/lib.rs
+  - src/architecture.rs
+  - src/cli.rs
+  - src/core.rs
+  - "src/bin/{{ package_name }}.rs"
+
+package_name:
+  type: str
+  help: "Rust crate and primary binary name (kebab-case recommended, e.g. config-sync)"
+  placeholder: "my-tool"
+  validator: >-
+    {%- set norm = package_name | replace('-', '_') -%}
+    {%- set reserved_rust = [
+      'as', 'async', 'await', 'break', 'const', 'continue', 'crate', 'dyn', 'else', 'enum',
+      'extern', 'false', 'fn', 'for', 'gen', 'if', 'impl', 'in', 'let', 'loop', 'match', 'mod',
+      'move', 'mut', 'pub', 'ref', 'return', 'self', 'static', 'struct', 'super', 'trait', 'true',
+      'try', 'type', 'unsafe', 'use', 'where', 'while', 'abstract', 'become', 'box', 'do', 'final',
+      'macro', 'override', 'priv', 'typeof', 'unsized', 'virtual', 'yield',
+      'std', 'core', 'alloc', 'test', 'proc_macro', 'clap', 'strum', 'pyo3'
+    ] -%}
+    {%- if not package_name | regex_search('^[a-z][a-z0-9]*([-_][a-z0-9]+)*\\Z') -%}
+    Must be a lowercase Cargo package name (letters, digits, single hyphens or underscores).
+    {%- elif norm in reserved_rust -%}
+    The package name '{{ package_name }}' conflicts with a Rust keyword, built-in crate, or template dependency.
+    {%- endif -%}
+
+crate_name:
+  type: str
+  when: false
+  default: "{{ package_name | replace('-', '_') }}"
+
+description:
+  type: str
+  help: "One-line crate description"
+  placeholder: "Synchronize configuration files across tools"
+  validator: >-
+    {%- if not description | trim -%}
+    Description must not be empty.
+    {%- elif '\n' in description or '\r' in description -%}
+    Description must be a single line.
+    {%- endif -%}
+
+project_type:
+  type: str
+  help: "Project kind"
+  choices:
+    - cli
+    - library
+  default: cli
+  validator: >-
+    {%- if project_type == 'cli' and package_name in ['build', 'deps', 'examples', 'incremental'] -%}
+    The CLI binary name '{{ package_name }}' conflicts with Cargo target directory names.
+    {%- endif -%}
+
+python_wheel:
+  type: bool
+  help: "Package the CLI as a cp310-abi3 Python wheel via PyO3/maturin (for uv tool / Santa Lockdown)"
+  when: "{{ project_type == 'cli' }}"
+  default: "{{ project_type == 'cli' }}"
+  validator: >-
+    {%- set py_keywords = [
+      'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del',
+      'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in',
+      'is', 'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while',
+      'with', 'yield'
+    ] -%}
+    {%- if python_wheel and crate_name in py_keywords -%}
+    The crate name '{{ crate_name }}' is a Python keyword and cannot be used with python_wheel=true.
+    {%- endif -%}
+
+github_owner:
+  type: str
+  help: "GitHub user or organization"
+  default: "Kajiih"
+  validator: >-
+    {%- if not github_owner | regex_search('^[A-Za-z0-9][A-Za-z0-9-]*\\Z') -%}
+    GitHub owner must contain only letters, digits, and hyphens.
+    {%- endif -%}
+
+github_repo:
+  type: str
+  help: "GitHub repository name"
+  default: "{{ package_name }}"
+  validator: >-
+    {%- if not github_repo | regex_search('^[A-Za-z0-9._-]+\\Z') -%}
+    GitHub repository name must contain only letters, digits, dots, underscores, or hyphens.
+    {%- endif -%}
+
+author_name:
+  type: str
+  help: "Copyright holder name for LICENSE"
+  default: "Julian Paquerot"
+  validator: >-
+    {%- if not author_name | trim or '\n' in author_name or '\r' in author_name -%}
+    Author name must be a non-empty single line.
+    {%- endif -%}
+
+copyright_year:
+  type: str
+  when: false
+  default: "{{ '%Y' | strftime }}"
+
+license:
+  type: str
+  help: "SPDX license identifier"
+  choices:
+    - MIT
+    - Apache-2.0
+    - MIT OR Apache-2.0
+  default: MIT
+
+publish_crates_io:
+  type: bool
+  help: "Enable crates.io OIDC publishing in release.yml and publish dry-run in ci.yml"
+  default: false
+
+publish_pypi:
+  type: bool
+  help: "Enable PyPI OIDC publishing in release.yml"
+  when: "{{ python_wheel }}"
+  default: false

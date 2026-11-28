@@ -1,0 +1,40 @@
+{%- set raw_ref = _copier_answers._commit | default('main', true) -%}
+{%- set wf_ref = raw_ref if (raw_ref | regex_search('^(v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?|[0-9a-f]{40})\\Z')) else 'main' -%}
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions: {}
+
+# Never cancel a release midway: a partially published version cannot be re-uploaded.
+{% raw %}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+{% endraw %}
+
+jobs:
+  release:
+    uses: Kajiih/CrabForge/.github/workflows/rust-release.yml@{{ wf_ref }}
+    # GitHub Actions validates caller permissions against the union of all nested jobs in
+    # `rust-release.yml` before evaluating `if:` guards; build jobs still request only `contents: read`.
+    permissions:
+      contents: write
+      id-token: write
+    with:
+{% if project_type == 'cli' %}
+      bin_name: "{{ package_name }}"
+      build_binaries: true
+      build_wheels: {{ python_wheel | lower }}
+{% else %}
+      crate_name: "{{ package_name }}"
+      build_binaries: false
+      build_wheels: false
+{% endif %}
+      publish_github_release: true
+      publish_pypi: {{ publish_pypi | lower }}
+      publish_crates_io: {{ publish_crates_io | lower }}

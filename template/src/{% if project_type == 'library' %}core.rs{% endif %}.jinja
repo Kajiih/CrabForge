@@ -1,0 +1,19 @@
+//! Core domain module for `{{ package_name }}`.
+
+architecture_component!(Core);
+
+/// Returns the crate version string declared in `Cargo.toml`.
+#[must_use]
+pub const fn version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_is_non_empty() {
+        assert_eq!(version(), env!("CARGO_PKG_VERSION"));
+    }
+}
