@@ -1,0 +1,10 @@
+__pycache__/
+.pytest_cache/
+.venv/
+/dist
+
+# Jujutsu state directory
+.jj/
+
+# Local scratch scripts and temporary outputs
+scratch/

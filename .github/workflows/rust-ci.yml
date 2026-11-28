@@ -1,0 +1,181 @@
+name: Rust CI
+
+on:
+  workflow_call:
+    inputs:
+      bin_name:
+        description: "Primary binary name for wheel builds and static musl checks (empty for pure libraries)."
+        required: false
+        type: string
+        default: ""
+      python_wheel:
+        description: "Build and verify cp310-abi3 maturin wheels across Linux, macOS, and Windows."
+        required: false
+        type: boolean
+        default: false
+      check_musl:
+        description: "Run cargo check against x86_64-unknown-linux-musl in lint (ignored when bin_name is empty)."
+        required: false
+        type: boolean
+        default: true
+      check_publish:
+        description: "Run cargo publish --dry-run --locked in lint."
+        required: false
+        type: boolean
+        default: false
+      check_omnicoach:
+        description: "Run uvx omnicoach code in lint."
+        required: false
+        type: boolean
+        default: true
+      extra_test_tools:
+        description: "Optional comma-separated taiki-e/install-action tool spec needed by tests (e.g. jj-cli@0.46.0)."
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  CARGO_TERM_COLOR: always
+  RUSTDOCFLAGS: -D warnings
+  RUSTUP_MAX_RETRIES: 10
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install extra test tools
+        if: inputs.extra_test_tools != ''
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: ${{ inputs.extra_test_tools }}
+      - run: cargo test --workspace --locked
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain (with musl target)
+        if: inputs.check_musl && inputs.bin_name != ''
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target x86_64-unknown-linux-musl && rustup default stable
+      - name: Install Rust toolchain
+        if: "!inputs.check_musl || inputs.bin_name == ''"
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - name: Install musl toolchain
+        if: inputs.check_musl && inputs.bin_name != ''
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools musl-dev linux-libc-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install uv
+        if: inputs.check_omnicoach
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: uv
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Validate bin_name for musl check
+        if: inputs.check_musl && inputs.bin_name == ''
+        run: echo "Skipping musl check (no bin_name configured for library)"
+      - name: Check static musl target
+        if: inputs.check_musl && inputs.bin_name != ''
+        env:
+          BIN_NAME: ${{ inputs.bin_name }}
+          CC_x86_64_unknown_linux_musl: musl-gcc
+        run: cargo check --bin "$BIN_NAME" --locked --target x86_64-unknown-linux-musl
+      - run: cargo doc --workspace --no-deps --locked
+      - run: cargo doc --workspace --no-deps --document-private-items --locked
+      - name: Run omnicoach code check
+        if: inputs.check_omnicoach
+        run: uvx omnicoach code
+      - name: Dry-run cargo publish
+        if: inputs.check_publish
+        run: cargo publish --dry-run --locked
+
+  wheel:
+    name: Wheel (${{ matrix.os }})
+    if: inputs.python_wheel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+    steps:
+      - name: Validate bin_name input
+        if: inputs.bin_name == ''
+        shell: bash
+        run: |
+          echo "rust-ci.yml: 'bin_name' input is required when 'python_wheel: true'" >&2
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: uv
+      - name: Build reference binary
+        shell: bash
+        env:
+          BIN_NAME: ${{ inputs.bin_name }}
+        run: cargo build --locked --release --bin "$BIN_NAME"
+      - run: uvx --from 'maturin>=1.15,<2.0' maturin build --release --locked --out dist/wheels
+      - name: Verify wheel
+        if: runner.os != 'Linux'
+        shell: bash
+        env:
+          BIN_NAME: ${{ inputs.bin_name }}
+        run: uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir dist/wheels --reference-binary "target/release/$BIN_NAME" --python 3.10 --python 3.13
+      - name: Verify wheel and sdist
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          BIN_NAME: ${{ inputs.bin_name }}
+        run: |
+          uvx --from 'maturin>=1.15,<2.0' maturin sdist --out dist/sdist
+          uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir dist/wheels --sdist-dir dist/sdist --reference-binary "target/release/$BIN_NAME" --python 3.10 --python 3.13
+
+  zizmor:
+    name: Audit workflows (zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        with:
+          # Fail the job on findings instead of uploading SARIF (needs `security-events: write`).
+          advanced-security: false

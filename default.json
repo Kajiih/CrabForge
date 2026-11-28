@@ -1,0 +1,68 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Shared Renovate preset for Rust projects scaffolded with Kajiih/CrabForge.",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "schedule": [
+    "before 6am on Monday"
+  ],
+  "prConcurrentLimit": 5,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 6am on the first day of the month"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "Let Copier manage Kajiih/CrabForge reusable workflow tags to avoid 3-way merge conflicts with SHA pinning.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "Kajiih/CrabForge"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Group non-major GitHub Actions updates into a single weekly PR.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "GitHub Actions",
+      "commitMessagePrefix": "chore(ci):"
+    },
+    {
+      "description": "Group non-major Cargo dev-dependency updates to reduce PR noise.",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchDepTypes": [
+        "dev-dependencies"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Cargo dev-dependencies",
+      "commitMessagePrefix": "chore(deps):"
+    },
+    {
+      "description": "Track CrabForge Copier template releases distinctly.",
+      "matchManagers": [
+        "copier"
+      ],
+      "commitMessagePrefix": "chore(template):",
+      "labels": [
+        "template"
+      ]
+    }
+  ]
+}
