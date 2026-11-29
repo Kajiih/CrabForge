@@ -151,6 +151,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="crabforge-verify-") as tmp:
         workspace_root = pathlib.Path(tmp)
         tmpl_repo = _snapshot_template_repo(workspace_root)
+        _verify_rejected_answers(tmpl_repo=tmpl_repo, workspace_root=workspace_root)
         for variant in VARIANTS:
             _verify_variant(
                 variant=variant,
@@ -341,19 +342,32 @@ def _verify_untagged_ref(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Pat
         raise SystemExit("copy from an untagged commit must call CrabForge workflows at @main")
 
 
+def _verify_rejected_answers(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path) -> None:
+    """Verify `copier.yml` rejects wheel and PyPI answers the project type cannot use."""
+    _, cli_only, library = VARIANTS
+    invalid_answers = {
+        "library-with-wheel": {**library.answers, "python_wheel": True},
+        "pypi-without-wheel": {**cli_only.answers, "publish_pypi": True},
+    }
+    for name, answers in invalid_answers.items():
+        dest = workspace_root / f"rejected-{name}"
+        _copier_copy(answers, src=tmpl_repo, dest=dest, expect_failure=True)
+
+
 def _copier_copy(
     answers: Mapping[str, str | bool],
     *,
     src: pathlib.Path,
     dest: pathlib.Path,
     extra_args: Iterable[str] = (),
+    expect_failure: bool = False,
 ) -> None:
     cmd = [*_copier_cmd(), "copy", "--defaults", *extra_args]
     for key, value in answers.items():
         rendered_val = str(value).lower() if isinstance(value, bool) else str(value)
         cmd.extend(["--data", f"{key}={rendered_val}"])
     cmd.extend([str(src), str(dest)])
-    _run(cmd, cwd=dest.parent)
+    _run(cmd, cwd=dest.parent, expect_failure=expect_failure)
 
 
 def _git(args: Iterable[str], *, cwd: pathlib.Path) -> None:
@@ -392,7 +406,16 @@ def _run(
     *,
     cwd: pathlib.Path,
     extra_env: Mapping[str, str] | None = None,
-) -> subprocess.CompletedProcess[str]:
+    expect_failure: bool = False,
+) -> None:
+    """Run `cmd`, raising `SystemExit` unless it exits as expected.
+
+    Args:
+        cmd: Command and arguments to run.
+        cwd: Working directory for the command.
+        extra_env: Environment variables added to the inherited environment.
+        expect_failure: When true, require a non-zero exit instead of success.
+    """
     env = os.environ.copy()
     if extra_env:
         env.update(extra_env)
@@ -406,9 +429,11 @@ def _run(
         timeout=COMMAND_TIMEOUT.total_seconds(),
         check=False,
     )
-    if completed.returncode != 0:
-        raise SystemExit(f"Command failed ({completed.returncode}) in {cwd}: {' '.join(cmd)}")
-    return completed
+    if (completed.returncode != 0) != expect_failure:
+        expectation = "fail" if expect_failure else "succeed"
+        raise SystemExit(
+            f"Expected command to {expectation} (exit {completed.returncode}) in {cwd}: {' '.join(cmd)}"
+        )
 
 
 if __name__ == "__main__":

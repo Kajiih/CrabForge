@@ -71,7 +71,9 @@ python_wheel:
       'is', 'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while',
       'with', 'yield'
     ] -%}
-    {%- if python_wheel and crate_name in py_keywords -%}
+    {%- if python_wheel and project_type != 'cli' -%}
+    Python wheels package the CLI binary, so python_wheel=true requires project_type=cli.
+    {%- elif python_wheel and crate_name in py_keywords -%}
     The crate name '{{ crate_name }}' is a Python keyword and cannot be used with python_wheel=true.
     {%- endif -%}
 
@@ -126,3 +128,7 @@ publish_pypi:
   help: "Enable PyPI OIDC publishing in release.yml"
   when: "{{ python_wheel }}"
   default: false
+  validator: >-
+    {%- if publish_pypi and not python_wheel -%}
+    PyPI publishing uploads the Python wheels, so publish_pypi=true requires python_wheel=true.
+    {%- endif -%}
