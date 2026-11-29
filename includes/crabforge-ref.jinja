@@ -1,0 +1,7 @@
+{#- Ref of the CrabForge reusable workflows that a rendered project calls. It is the copied
+    release tag, or `main` when the template was copied from an untagged commit: Copier then
+    records `git describe` output such as `v0.1.0-3-gabc1234`, which GitHub cannot resolve.
+    The trailing newline is kept on purpose: `trim_blocks` drops the newline after the include
+    tag in the including file. -#}
+{%- set copied_ref = _copier_answers._commit | default('', true) -%}
+{{ copied_ref if copied_ref | regex_search('^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?\\Z') else 'main' }}

@@ -160,6 +160,7 @@ def main() -> int:
                 with_zizmor=args.with_zizmor,
             )
         _verify_copier_update(tmpl_repo=tmpl_repo, workspace_root=workspace_root)
+        _verify_untagged_ref(tmpl_repo=tmpl_repo, workspace_root=workspace_root)
 
     print("[4/4] All CrabForge template checks passed!", flush=True)
     return 0
@@ -206,14 +207,7 @@ def _verify_variant(
     """
     print(f"[variant: {variant.name}] Rendering and verifying", flush=True)
     dest = workspace_root / variant.name
-    dest.mkdir()
-
-    cmd = [*_copier_cmd(), "copy", "--defaults"]
-    for key, value in variant.answers.items():
-        rendered_val = str(value).lower() if isinstance(value, bool) else str(value)
-        cmd.extend(["--data", f"{key}={rendered_val}"])
-    cmd.extend([str(tmpl_repo), str(dest)])
-    _run(cmd, cwd=workspace_root)
+    _copier_copy(variant.answers, src=tmpl_repo, dest=dest)
 
     _assert_layout(dest, variant)
     if variant.answers["license"] == "MIT OR Apache-2.0":
@@ -297,12 +291,7 @@ def _verify_copier_update(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Pa
     project.mkdir()
     _git(["init", "-b", "main"], cwd=project)
 
-    copy_cmd = [*_copier_cmd(), "copy", "--defaults"]
-    for key, value in VARIANTS[1].answers.items():
-        rendered_val = str(value).lower() if isinstance(value, bool) else str(value)
-        copy_cmd.extend(["--data", f"{key}={rendered_val}"])
-    copy_cmd.extend([str(tmpl_repo), str(project)])
-    _run(copy_cmd, cwd=workspace_root)
+    _copier_copy(VARIANTS[1].answers, src=tmpl_repo, dest=project)
 
     readme_sentinel = "Custom project documentation owned by user.\n"
     (project / "README.md").write_text(readme_sentinel, encoding="utf-8")
@@ -336,6 +325,35 @@ def _verify_copier_update(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Pa
         raise SystemExit("copier update overwrote user-owned src/bin/demo-bin.rs")
     if "@v0.2.0" not in (project / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"):
         raise SystemExit("copier update did not advance reusable workflow ref to @v0.2.0")
+
+
+def _verify_untagged_ref(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path) -> None:
+    """Verify a copy from an untagged template commit calls the reusable workflows at `main`."""
+    print("[3/4] Verifying untagged template copies fall back to @main", flush=True)
+    readme = tmpl_repo / "README.md"
+    readme.write_text(readme.read_text(encoding="utf-8") + "\nUntagged change.\n", encoding="utf-8")
+    _git(["commit", "-am", "untagged change"], cwd=tmpl_repo)
+
+    project = workspace_root / "untagged-target"
+    _copier_copy(VARIANTS[2].answers, src=tmpl_repo, dest=project, extra_args=("--vcs-ref=HEAD",))
+    ci_text = (project / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    if "rust-ci.yml@main\n" not in ci_text:
+        raise SystemExit("copy from an untagged commit must call CrabForge workflows at @main")
+
+
+def _copier_copy(
+    answers: Mapping[str, str | bool],
+    *,
+    src: pathlib.Path,
+    dest: pathlib.Path,
+    extra_args: Iterable[str] = (),
+) -> None:
+    cmd = [*_copier_cmd(), "copy", "--defaults", *extra_args]
+    for key, value in answers.items():
+        rendered_val = str(value).lower() if isinstance(value, bool) else str(value)
+        cmd.extend(["--data", f"{key}={rendered_val}"])
+    cmd.extend([str(src), str(dest)])
+    _run(cmd, cwd=dest.parent)
 
 
 def _git(args: Iterable[str], *, cwd: pathlib.Path) -> None:

@@ -1,5 +1,3 @@
-{%- set raw_ref = _copier_answers._commit | default('main', true) -%}
-{%- set wf_ref = raw_ref if (raw_ref | regex_search('^(v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?|[0-9a-f]{40})\\Z')) else 'main' -%}
 name: CI
 
 on:
@@ -18,7 +16,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: Kajiih/CrabForge/.github/workflows/rust-ci.yml@{{ wf_ref }}
+    uses: Kajiih/CrabForge/.github/workflows/rust-ci.yml@{% include 'includes/crabforge-ref.jinja' %}
     permissions:
       contents: read
     with:
