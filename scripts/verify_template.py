@@ -145,7 +145,7 @@ def main() -> int:
 
     if args.with_zizmor:
         print("[zizmor] Auditing CrabForge workflows", flush=True)
-        _run([*_zizmor_cmd(), "--offline", "."], cwd=REPO_ROOT)
+        _run([*_zizmor_cmd(), "."], cwd=REPO_ROOT)
 
     print("[2/4] Rendering and verifying template variants", flush=True)
     with tempfile.TemporaryDirectory(prefix="crabforge-verify-") as tmp:
@@ -235,7 +235,7 @@ def _verify_variant(
     _run([*_omnicoach_cmd(), "code"], cwd=dest)
 
     if with_zizmor:
-        _run([*_zizmor_cmd(), "--offline", "."], cwd=dest)
+        _run([*_zizmor_cmd(), "."], cwd=dest)
 
     if with_wheel and variant.has_wheel:
         _verify_wheel_build(dest, str(variant.answers["package_name"]))
@@ -365,9 +365,8 @@ def _omnicoach_cmd() -> Sequence[str]:
 
 
 def _zizmor_cmd() -> Sequence[str]:
-    if shutil.which("zizmor"):
-        return ("zizmor",)
-    return ("uvx", "zizmor")
+    zizmor = ("zizmor",) if shutil.which("zizmor") else ("uvx", "zizmor")
+    return (*zizmor, "--offline", "--strict-collection")
 
 
 def _run(
