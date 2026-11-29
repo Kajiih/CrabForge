@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render and verify all CrabForge template variants, Day-2 Copier updates, and presets."""
+"""Render and verify all CrabForge template variants and Day-2 Copier updates."""
 
 # omni:disable-file [repeated-literal] -- CLI flags, git arguments, and fixture paths read clearest inline in a verification harness
 
@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import datetime
-import json
 import os
 import pathlib
 import shutil
@@ -127,7 +126,7 @@ VARIANTS: tuple[Variant, ...] = (
 
 
 def main() -> int:
-    """Parse CLI flags and run Renovate, template matrix, wheel, zizmor, and update checks."""
+    """Parse CLI flags and run the template matrix, wheel, zizmor, and Day-2 update checks."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--with-wheel",
@@ -141,13 +140,11 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    _verify_renovate_preset()
-
     if args.with_zizmor:
         print("[zizmor] Auditing CrabForge workflows", flush=True)
         _run([*_zizmor_cmd(), "."], cwd=REPO_ROOT)
 
-    print("[2/4] Rendering and verifying template variants", flush=True)
+    print("[1/3] Rendering and verifying template variants", flush=True)
     with tempfile.TemporaryDirectory(prefix="crabforge-verify-") as tmp:
         workspace_root = pathlib.Path(tmp)
         tmpl_repo = _snapshot_template_repo(workspace_root)
@@ -163,15 +160,8 @@ def main() -> int:
         _verify_copier_update(tmpl_repo=tmpl_repo, workspace_root=workspace_root)
         _verify_untagged_ref(tmpl_repo=tmpl_repo, workspace_root=workspace_root)
 
-    print("[4/4] All CrabForge template checks passed!", flush=True)
+    print("All CrabForge template checks passed!", flush=True)
     return 0
-
-
-def _verify_renovate_preset() -> None:
-    print("[1/4] Validating Renovate preset default.json", flush=True)
-    preset = json.loads((REPO_ROOT / "default.json").read_text(encoding="utf-8"))
-    if "extends" not in preset or "packageRules" not in preset:
-        raise SystemExit("default.json must declare 'extends' and 'packageRules'")
 
 
 def _snapshot_template_repo(workspace_root: pathlib.Path) -> pathlib.Path:
@@ -215,7 +205,6 @@ def _verify_variant(
         license_text = (dest / "LICENSE").read_text(encoding="utf-8")
         if "MIT License" not in license_text or "Apache License" not in license_text:
             raise SystemExit(f"[{variant.name}] Dual license missing MIT or Apache-2.0 text")
-    json.loads((dest / ".github" / "renovate.json").read_text(encoding="utf-8"))
 
     _run(["cargo", "fmt", "--check"], cwd=dest)
     _run(["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"], cwd=dest)
@@ -287,7 +276,7 @@ def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:
 
 def _verify_copier_update(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path) -> None:
     """Verify Day-2 `copier update` propagates template changes without overwriting user files."""
-    print("[3/4] Verifying Day-2 copier update preserves user-owned files", flush=True)
+    print("[2/3] Verifying Day-2 copier update preserves user-owned files", flush=True)
     project = workspace_root / "update-target"
     project.mkdir()
     _git(["init", "-b", "main"], cwd=project)
@@ -330,7 +319,7 @@ def _verify_copier_update(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Pa
 
 def _verify_untagged_ref(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path) -> None:
     """Verify a copy from an untagged template commit calls the reusable workflows at `main`."""
-    print("[3/4] Verifying untagged template copies fall back to @main", flush=True)
+    print("[3/3] Verifying untagged template copies fall back to @main", flush=True)
     readme = tmpl_repo / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8") + "\nUntagged change.\n", encoding="utf-8")
     _git(["commit", "-am", "untagged change"], cwd=tmpl_repo)

@@ -38,6 +38,19 @@ jobs:
       - name: Run template verification matrix
         run: python3 scripts/verify_template.py --with-wheel --with-zizmor
 
+  renovate-config:
+    name: Validate Renovate configs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate presets, repository config, and template config
+        run: npx --yes --package renovate@45.4.0 -- renovate-config-validator --strict default.json .github/renovate.json template/.github/renovate.json
+
   zizmor:
     name: Audit workflows (zizmor)
     runs-on: ubuntu-latest
