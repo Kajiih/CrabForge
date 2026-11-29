@@ -10,6 +10,7 @@ import dataclasses
 import datetime
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -226,19 +227,36 @@ def _verify_variant(
 
 
 def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
-    """Assert expected files exist, excluded files are absent, and caller workflows kept refs."""
+    """Assert expected paths, CrabForge workflow refs, and release publishing jobs per answers."""
     for rel in variant.expected_present:
         if not (dest / rel).exists():
             raise SystemExit(f"[{variant.name}] Missing expected path: {rel}")
     for rel in variant.expected_absent:
         if (dest / rel).exists():
             raise SystemExit(f"[{variant.name}] Unexpected path exists: {rel}")
-    for workflow in ("ci.yml", "release.yml"):
-        text = (dest / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+
+    workflows = dest / ".github" / "workflows"
+    ci_text = (workflows / "ci.yml").read_text(encoding="utf-8")
+    release_text = (workflows / "release.yml").read_text(encoding="utf-8")
+    is_cli = variant.answers["project_type"] == "cli"
+    expected_refs = {
+        "ci.yml": (ci_text, True),
+        "release.yml": (release_text, is_cli),
+    }
+    for workflow, (text, calls_crabforge) in expected_refs.items():
         if "${{" not in text:
-            raise SystemExit(f"[{variant.name}] {workflow} lost GitHub Actions expression")
-        if "@v0.1.0" not in text:
-            raise SystemExit(f"[{variant.name}] {workflow} missing expected @v0.1.0 ref")
+            raise SystemExit(f"[{variant.name}] {workflow} lost GitHub Actions expressions")
+        refs = re.findall(r"Kajiih/CrabForge/\S+@(\S+)", text)
+        if bool(refs) != calls_crabforge or any(ref != "v0.1.0" for ref in refs):
+            raise SystemExit(f"[{variant.name}] {workflow} has unexpected CrabForge refs: {refs}")
+
+    publish_jobs = {
+        "publish-pypi:": bool(variant.answers.get("publish_pypi", False)),
+        "publish-crates:": bool(variant.answers["publish_crates_io"]),
+    }
+    for job, expected in publish_jobs.items():
+        if (job in release_text) != expected:
+            raise SystemExit(f"[{variant.name}] release.yml `{job}` presence should be {expected}")
 
 
 def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:

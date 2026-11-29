@@ -4,7 +4,7 @@ Rust project template, reusable GitHub Actions workflows, and Renovate preset fo
 
 CrabForge separates boilerplate into three update layers so downstream repositories stay minimal and drift-free:
 
-- **Referenced (zero drift):** [`.github/workflows/rust-ci.yml`](.github/workflows/rust-ci.yml), [`.github/workflows/rust-release.yml`](.github/workflows/rust-release.yml), and [`default.json`](default.json) (Renovate preset). Downstream repos hold ~15-line callers and a 4-line Renovate config.
+- **Referenced (zero drift):** [`.github/workflows/rust-ci.yml`](.github/workflows/rust-ci.yml), [`.github/workflows/rust-release-artifacts.yml`](.github/workflows/rust-release-artifacts.yml), and [`default.json`](default.json) (Renovate preset). Both reusable workflows only build, test, and upload artifacts. Downstream repos hold a thin `ci.yml` caller, a `release.yml` that calls the artifact build and runs the publishing jobs, and a minimal Renovate config.
 - **Synced via Copier 3-way merge:** Strict `[workspace.lints]` and `[profile.release]` in `Cargo.toml`, `clippy.toml`, `tests/architecture_conformance.rs`, `AGENTS.md`, `.gitignore`, and optional PyO3/maturin wheel packaging (`crates/<name>-py`, `pyproject.toml`, `tests/wheel`).
 - **Scaffolded once (`_skip_if_exists`):** `src/architecture.rs` (compile-time acyclic component DAG), `src/lib.rs`, `src/cli.rs` or `src/core.rs`, `src/bin/<name>.rs`, and `README.md`.
 
@@ -23,6 +23,14 @@ Every generated repository includes:
 - **Mandatory compile-time Architecture DAG** (`src/architecture.rs` + `tests/architecture_conformance.rs`) verifying topological acyclicity, top-level module parity, narrowed public surface, and (for Python wheels) `crates/<name>-py` isolation.
 - **Optional `cp310-abi3` Python wheel packaging** (enabled by default for CLIs, skipped for libraries) with `maturin`, Apple Silicon Mach-O `LC_CODE_SIGNATURE` preservation, and `pytest tests/wheel` verification.
 - **`zizmor`-audited CI & Release callers** targeting 5-platform standalone binaries (`x86_64`/`aarch64` static `musl`, `aarch64`/`x86_64` macOS, Windows MSVC), optional PyO3 wheels, and optional OIDC trusted publishing to PyPI and crates.io.
+
+### Publishing Setup
+
+The generated `.github/workflows/release.yml` runs the publishing jobs (GitHub Release, PyPI, crates.io) itself rather than in a reusable workflow: [PyPI trusted publishing rejects reusable workflows](https://docs.pypi.org/trusted-publishers/troubleshooting/#reusable-workflows-on-github), and both registries match the caller's workflow filename. Before the first `v*` tag:
+
+- **PyPI** (`publish_pypi`): Add a trusted publisher for workflow `release.yml` and environment `pypi`.
+- **crates.io** (`publish_crates_io`): Publish the first version manually with `cargo publish`, then add a trusted publisher for workflow `release.yml` and environment `crates-io`. crates.io only accepts trusted publishers for existing crates.
+- **GitHub:** Actions creates the `pypi` and `crates-io` environments on first use. Create them beforehand only to add protection rules such as required reviewers.
 
 ## Day-2: Update an Existing Project
 

@@ -18,11 +18,12 @@ npx --yes --package renovate@45.4.0 -- renovate-config-validator --strict defaul
 
 - **Keep the template pure (no Copier `_tasks` or `_migrations` shell scripts):** Downstream Renovate updates must work without `--trust` / `allowScripts`.
 - **Keep `zizmor` happy everywhere:**
-  - All third-party actions inside `.github/workflows/*.yml` must remain 40-char SHA-pinned with version comments.
+  - All third-party actions in `.github/workflows/*.yml` and `template/.github/workflows/*.jinja` must remain 40-char SHA-pinned with version comments.
   - Never interpolate `${{ inputs.* }}` or `${{ matrix.* }}` directly inside `run:` shell blocks—always pass through `env:`.
   - Never use `secrets: inherit` in caller workflows.
-  - Never enable shared Cargo caches (`Swatinem/rust-cache`, `sccache`) in `rust-release.yml`.
-- **Preserve Apple Silicon Mach-O signatures:** Never add `strip = "symbols"` to `template/Cargo.toml.jinja` `[profile.release]`. Strip Linux binaries and Linux wheels explicitly in `rust-release.yml`.
+  - Never enable shared Cargo caches (`Swatinem/rust-cache`, `sccache`) in `rust-release-artifacts.yml` or the template's `release.yml.jinja`.
+- **Keep reusable workflows side-effect free:** `rust-ci.yml` and `rust-release-artifacts.yml` only build, test, and upload artifacts under `contents: read`. Publishing jobs belong in the template's `release.yml.jinja`, which explains why. The publishing steps stay inline rather than in composite actions, because the template already delivers them through `copier update` and they are short; extract them only if they grow or projects need to customize them.
+- **Preserve Apple Silicon Mach-O signatures:** Never add `strip = "symbols"` to `template/Cargo.toml.jinja` `[profile.release]`. Strip Linux binaries and Linux wheels explicitly in `rust-release-artifacts.yml`.
 - **Every `copier.yml` branch must be covered by `scripts/verify_template.py`:** Whenever adding a prompt or conditional path, add or extend a canonical variant in `VARIANTS` so CI exercises it.
 
 ## Update Ownership
