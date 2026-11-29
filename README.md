@@ -35,7 +35,7 @@ uvx --from 'copier>=9.4,<10' copier update --defaults --skip-answered
 jj status
 ```
 
-With the Renovate GitHub App enabled on your repositories, Renovate also watches `.copier-answers.yml` via [`default.json`](default.json) and opens automated PRs whenever a new CrabForge SemVer tag is published, alongside grouped GitHub Actions SHA-pin and Cargo dependency PRs.
+With the Renovate GitHub App enabled on your repositories, Renovate also watches `.copier-answers.yml` via [`default.json`](default.json) and opens automated PRs whenever a new CrabForge SemVer tag is published, alongside grouped GitHub Actions SHA-pin and Cargo dependency PRs. Renovate leaves the rendered `ci.yml` and `release.yml` alone, because template updates own them; put repository-specific CI jobs in separate workflow files.
 
 ## Verifying CrabForge Locally
 

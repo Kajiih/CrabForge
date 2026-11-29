@@ -2,5 +2,22 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>Kajiih/CrabForge"
+  ],
+  "github-actions": {
+    "managerFilePatterns": [
+      "/^template/\\.github/workflows/[^/]+\\.ya?ml\\.jinja$/"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "Template workflows call CrabForge's reusable workflows at the ref computed by includes/crabforge-ref.jinja, not at a version Renovate can pin.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "Kajiih/CrabForge"
+      ],
+      "enabled": false
+    }
   ]
 }

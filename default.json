@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Shared Renovate preset for Rust projects scaffolded with Kajiih/CrabForge.",
+  "description": "Shared Renovate policy for Kajiih/CrabForge and the Rust projects it scaffolds.",
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests"
@@ -16,16 +16,6 @@
     ]
   },
   "packageRules": [
-    {
-      "description": "Let Copier manage Kajiih/CrabForge reusable workflow tags to avoid 3-way merge conflicts with SHA pinning.",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchPackageNames": [
-        "Kajiih/CrabForge"
-      ],
-      "enabled": false
-    },
     {
       "description": "Group non-major GitHub Actions updates into a single weekly PR.",
       "matchManagers": [

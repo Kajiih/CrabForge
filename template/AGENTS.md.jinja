@@ -36,7 +36,7 @@ When adding a new top-level module under `src/`:
 
 ## Template Synchronization (`CrabForge`)
 
-This repository is managed by [`Kajiih/CrabForge`](https://github.com/Kajiih/CrabForge) via `.copier-answers.yml` (never edit `.copier-answers.yml` manually). To pull upstream template updates in a colocated `jj` repository:
+This repository is managed by [`Kajiih/CrabForge`](https://github.com/Kajiih/CrabForge) via `.copier-answers.yml` (never edit `.copier-answers.yml` manually). Template updates own `.github/workflows/ci.yml` and `.github/workflows/release.yml`, and Renovate leaves them alone; add repository-specific jobs in separate workflow files so updates merge cleanly. To pull upstream template updates in a colocated `jj` repository:
 
 ```bash
 jj new -m "chore: update project template"
