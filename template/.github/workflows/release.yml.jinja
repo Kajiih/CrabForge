@@ -11,7 +11,7 @@ on:
 permissions: {}
 
 # Never cancel a release midway: a partially published version cannot be re-uploaded.
-{% raw %}
+{% raw -%}
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
