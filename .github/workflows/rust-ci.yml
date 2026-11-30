@@ -9,10 +9,15 @@ on:
         type: string
         default: ""
       python_wheel:
-        description: "Build and verify cp310-abi3 maturin wheels across Linux, macOS, and Windows."
+        description: "Build and verify cp310-abi3 maturin wheels across enabled OS targets."
         required: false
         type: boolean
         default: false
+      windows:
+        description: "Run test and wheel jobs on windows-latest (set false for POSIX-only projects)."
+        required: false
+        type: boolean
+        default: true
       check_musl:
         description: "Run cargo check against x86_64-unknown-linux-musl in lint (ignored when bin_name is empty)."
         required: false
@@ -53,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
+        os: ${{ fromJSON(inputs.windows && '["ubuntu-latest", "macos-15", "windows-latest"]' || '["ubuntu-latest", "macos-15"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -126,7 +131,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
+        os: ${{ fromJSON(inputs.windows && '["ubuntu-latest", "macos-15", "windows-latest"]' || '["ubuntu-latest", "macos-15"]') }}
     steps:
       - name: Validate bin_name input
         if: inputs.bin_name == ''
@@ -155,7 +160,7 @@ jobs:
         shell: bash
         env:
           BIN_NAME: ${{ inputs.bin_name }}
-        run: uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir dist/wheels --reference-binary "target/release/$BIN_NAME" --python 3.10 --python 3.13
+        run: uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir dist/wheels --reference-binary "target/release/$BIN_NAME" --python 3.10 --python 3.14
       - name: Verify wheel and sdist
         if: runner.os == 'Linux'
         shell: bash
@@ -163,7 +168,7 @@ jobs:
           BIN_NAME: ${{ inputs.bin_name }}
         run: |
           uvx --from 'maturin>=1.15,<2.0' maturin sdist --out dist/sdist
-          uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir dist/wheels --sdist-dir dist/sdist --reference-binary "target/release/$BIN_NAME" --python 3.10 --python 3.13
+          uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir dist/wheels --sdist-dir dist/sdist --reference-binary "target/release/$BIN_NAME" --python 3.10 --python 3.14
 
   zizmor:
     name: Audit workflows (zizmor)

@@ -14,7 +14,7 @@ Run the narrowest verification checks covering your changes, and run the full ga
 - `cargo publish --dry-run --locked`
 {% endif %}
 {% if python_wheel %}
-- `uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir <wheels> --sdist-dir <sdist> --reference-binary target/release/{{ package_name }} --python 3.10 --python 3.13`
+- `uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir <wheels> --sdist-dir <sdist> --reference-binary target/release/{{ package_name }} --python 3.10 --python 3.14`
 {% endif %}
 
 ## Architecture & Component Boundaries

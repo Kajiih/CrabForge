@@ -92,6 +92,11 @@ python_wheel:
     The crate name '{{ crate_name }}' is a Python keyword and cannot be used with python_wheel=true.
     {%- endif -%}
 
+support_windows:
+  type: bool
+  help: "Support Windows in CI, release builds, binstall metadata, and Python classifiers (disable for POSIX-only projects)"
+  default: true
+
 github_owner:
   type: str
   help: "GitHub user or organization"

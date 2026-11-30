@@ -21,8 +21,8 @@ Every generated repository includes:
 
 - **Edition 2024 + Resolver 3** with strict `[workspace.lints]` (`clippy::pedantic`, `nursery`, `cargo`, `unwrap_used`/`expect_used`/`panic` denied outside tests, `missing_docs`, `unsafe_code = "deny"`).
 - **Mandatory compile-time Architecture DAG** (`src/architecture.rs` + `tests/architecture_conformance.rs`) verifying topological acyclicity, top-level module parity, narrowed public surface, and (for Python wheels) `crates/<name>-py` isolation.
-- **Optional `cp310-abi3` Python wheel packaging** (enabled by default for CLIs, skipped for libraries) with `maturin`, Apple Silicon Mach-O `LC_CODE_SIGNATURE` preservation, and `pytest tests/wheel` verification.
-- **`zizmor`-audited CI & Release callers** targeting 5-platform standalone binaries (`x86_64`/`aarch64` static `musl`, `aarch64`/`x86_64` macOS, Windows MSVC), optional PyO3 wheels, and optional OIDC trusted publishing to PyPI and crates.io.
+- **Optional `cp310-abi3` Python wheel packaging** (enabled by default for CLIs, skipped for libraries) with `maturin`, Apple Silicon Mach-O `LC_CODE_SIGNATURE` preservation, and `pytest tests/wheel` verification across Python `3.10` and `3.14`.
+- **`zizmor`-audited CI & Release callers** targeting 5-platform standalone binaries (`x86_64`/`aarch64` static `musl`, `aarch64`/`x86_64` macOS, and optional Windows MSVC via `support_windows`), optional PyO3 wheels (narrowing PyPI classifiers to Linux/macOS when `support_windows=false`), and optional OIDC trusted publishing to PyPI and crates.io.
 
 ### Publishing Setup
 
@@ -53,7 +53,7 @@ With the Renovate GitHub App enabled on your repositories, Renovate also watches
 python3 scripts/verify_template.py --with-wheel
 ```
 
-This renders all three canonical variants (`cli-wheel`, `cli-only`, `library`), checks `cargo fmt`, `cargo clippy`, `cargo test`, public and private `cargo doc`, `omnicoach code`, `maturin` wheel/sdist verification, and a full `v0.1.0 -> v0.2.0` `copier update` cycle.
+This renders all four canonical variants (`cli-wheel`, `cli-only`, `library`, `cli-unix-wheel`), checks `cargo fmt`, `cargo clippy`, `cargo test`, public and private `cargo doc`, `omnicoach code`, `maturin` wheel/sdist verification across Python `3.10` and `3.14`, and a full `v0.1.0 -> v0.2.0` `copier update` cycle.
 
 ## Roadmap
 
