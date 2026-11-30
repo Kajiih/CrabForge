@@ -11,6 +11,21 @@ _skip_if_exists:
   - src/core.rs
   - "src/bin/{{ package_name }}.rs"
 
+_message_after_copy: |
+  {{ package_name }} is ready. One-time setup:
+
+  - Run `cargo generate-lockfile` and commit Cargo.lock: CI and releases build with --locked.
+  - Create https://github.com/{{ github_owner }}/{{ github_repo }} and push.
+  {% if publish_pypi %}
+  - PyPI: add a trusted publisher for project {{ package_name }}, repository {{ github_owner }}/{{ github_repo }}, workflow release.yml, environment pypi. Use https://pypi.org/manage/account/publishing/ for a new project. A project that already has this publisher needs nothing.
+  {% endif %}
+  {% if publish_crates_io %}
+  - crates.io: if {{ package_name }} is not published yet, run `cargo publish` once by hand. Then add a trusted publisher for {{ github_owner }}/{{ github_repo }}, workflow release.yml, environment crates-io, in the crate's settings on crates.io.
+  {% endif %}
+  - To release, set the version in Cargo.toml and push the tag v<version>.
+
+  Details: https://github.com/Kajiih/CrabForge#publishing-setup
+
 package_name:
   type: str
   help: "Rust crate and primary binary name (kebab-case recommended, e.g. config-sync)"

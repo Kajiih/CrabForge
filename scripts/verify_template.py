@@ -199,9 +199,10 @@ def _verify_variant(
     """
     print(f"[variant: {variant.name}] Rendering and verifying", flush=True)
     dest = workspace_root / variant.name
-    _copier_copy(variant.answers, src=tmpl_repo, dest=dest)
+    copy_output = _copier_copy(variant.answers, src=tmpl_repo, dest=dest)
 
     _assert_layout(dest, variant)
+    _assert_setup_checklist(copy_output, variant)
     if variant.answers["license"] == "MIT OR Apache-2.0":
         license_text = (dest / "LICENSE").read_text(encoding="utf-8")
         if "MIT License" not in license_text or "Apache License" not in license_text:
@@ -224,6 +225,18 @@ def _verify_variant(
 
     if with_wheel and variant.has_wheel:
         _verify_wheel_build(dest, str(variant.answers["package_name"]))
+
+
+def _assert_setup_checklist(copy_output: str, variant: Variant) -> None:
+    """Assert the post-copy checklist lists exactly the setup steps the answers need."""
+    expected_steps = {
+        "cargo generate-lockfile": True,
+        "environment pypi": bool(variant.answers.get("publish_pypi", False)),
+        "environment crates-io": bool(variant.answers["publish_crates_io"]),
+    }
+    for step, expected in expected_steps.items():
+        if (step in copy_output) != expected:
+            raise SystemExit(f"[{variant.name}] setup checklist `{step}` presence should be {expected}")
 
 
 def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
@@ -368,13 +381,13 @@ def _copier_copy(
     dest: pathlib.Path,
     extra_args: Iterable[str] = (),
     expect_failure: bool = False,
-) -> None:
+) -> str:
     cmd = [*_copier_cmd(), "copy", "--defaults", *extra_args]
     for key, value in answers.items():
         rendered_val = str(value).lower() if isinstance(value, bool) else str(value)
         cmd.extend(["--data", f"{key}={rendered_val}"])
     cmd.extend([str(src), str(dest)])
-    _run(cmd, cwd=dest.parent, expect_failure=expect_failure)
+    return _run(cmd, cwd=dest.parent, expect_failure=expect_failure, capture=True)
 
 
 def _git(args: Iterable[str], *, cwd: pathlib.Path) -> None:
@@ -414,14 +427,20 @@ def _run(
     cwd: pathlib.Path,
     extra_env: Mapping[str, str] | None = None,
     expect_failure: bool = False,
-) -> None:
-    """Run `cmd`, raising `SystemExit` unless it exits as expected.
+    capture: bool = False,
+) -> str:
+    """Run `cmd` and return its combined output when `capture` is set.
 
     Args:
         cmd: Command and arguments to run.
         cwd: Working directory for the command.
         extra_env: Environment variables added to the inherited environment.
         expect_failure: When true, require a non-zero exit instead of success.
+        capture: When true, collect stdout and stderr, echo them after the command exits, and
+            return them; otherwise stream output live and return an empty string.
+
+    Raises:
+        SystemExit: The command did not exit as expected.
     """
     env = os.environ.copy()
     if extra_env:
@@ -432,15 +451,20 @@ def _run(
         cwd=cwd,
         env=env,
         stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE if capture else None,
+        stderr=subprocess.STDOUT if capture else None,
         text=True,
         timeout=COMMAND_TIMEOUT.total_seconds(),
         check=False,
     )
+    output = completed.stdout or ""
+    print(output, end="", flush=True)
     if (completed.returncode != 0) != expect_failure:
         expectation = "fail" if expect_failure else "succeed"
         raise SystemExit(
             f"Expected command to {expectation} (exit {completed.returncode}) in {cwd}: {' '.join(cmd)}"
         )
+    return output
 
 
 if __name__ == "__main__":

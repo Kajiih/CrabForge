@@ -26,9 +26,9 @@ Every generated repository includes:
 
 ### Publishing Setup
 
-The generated `.github/workflows/release.yml` runs the publishing jobs (GitHub Release, PyPI, crates.io) itself rather than in a reusable workflow: [PyPI trusted publishing rejects reusable workflows](https://docs.pypi.org/trusted-publishers/troubleshooting/#reusable-workflows-on-github), and both registries match the caller's workflow filename. Before the first `v*` tag:
+The generated `.github/workflows/release.yml` runs the publishing jobs (GitHub Release, PyPI, crates.io) itself rather than in a reusable workflow: [PyPI trusted publishing rejects reusable workflows](https://docs.pypi.org/trusted-publishers/troubleshooting/#reusable-workflows-on-github), and both registries match the caller's workflow filename. `copier copy` prints a checklist of the steps your answers need. Before the first `v*` tag:
 
-- **PyPI** (`publish_pypi`): Add a trusted publisher for workflow `release.yml` and environment `pypi`.
+- **PyPI** (`publish_pypi`): Add a trusted publisher for workflow `release.yml` and environment `pypi`. For a project that does not exist on PyPI yet, add it as a [pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/). A project that already has this publisher needs no change.
 - **crates.io** (`publish_crates_io`): Publish the first version manually with `cargo publish`, then add a trusted publisher for workflow `release.yml` and environment `crates-io`. crates.io only accepts trusted publishers for existing crates.
 - **GitHub:** Actions creates the `pypi` and `crates-io` environments on first use. Create them beforehand only to add protection rules such as required reviewers.
 
