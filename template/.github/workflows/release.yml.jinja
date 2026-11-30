@@ -15,6 +15,9 @@ concurrency:
   cancel-in-progress: false
 {% endraw %}
 
+env:
+  CRATE_NAME: "{{ package_name }}"
+
 # Publishing jobs live in this file rather than in a reusable workflow: PyPI trusted publishing
 # rejects reusable workflows, and PyPI and crates.io both bind trust to this workflow filename
 # (`release.yml`) and its environment. Publishing only runs for `v*` tag refs (a pushed tag, or
@@ -41,6 +44,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Registries skip versions they already have, so a tag without a matching version bump
+      # would otherwise succeed without publishing anything new.
+      - name: Check that the tag matches the crate version
+        run: |
+          set -euo pipefail
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r --arg name "$CRATE_NAME" '.packages[] | select(.name == $name) | .version')"
+          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match $CRATE_NAME version '$version'" >&2
+            exit 1
+          fi
 {% if project_type == 'cli' %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -94,14 +110,13 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    env:
-      CRATE_NAME: "{{ package_name }}"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      # Keeps re-runs of a partially published release idempotent.
+      # Keeps re-runs of a partially published release idempotent; github-release has already
+      # checked that the tag matches the crate version.
       - name: Check whether this version is already on crates.io
         id: check
         run: |

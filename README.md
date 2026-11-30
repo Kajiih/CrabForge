@@ -32,6 +32,8 @@ The generated `.github/workflows/release.yml` runs the publishing jobs (GitHub R
 - **crates.io** (`publish_crates_io`): Publish the first version manually with `cargo publish`, then add a trusted publisher for workflow `release.yml` and environment `crates-io`. crates.io only accepts trusted publishers for existing crates.
 - **GitHub:** Actions creates the `pypi` and `crates-io` environments on first use. Create them beforehand only to add protection rules such as required reviewers.
 
+Each release tag must equal `v` followed by the crate version in `Cargo.toml`; the release workflow fails before publishing anything if they disagree.
+
 ## Day-2: Update an Existing Project
 
 In a colocated `jj` repository (Copier requires a clean Git working tree):
