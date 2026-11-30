@@ -11,12 +11,8 @@ classifiers = [
 {% if license in ['Apache-2.0', 'MIT OR Apache-2.0'] %}
     "License :: OSI Approved :: Apache Software License",
 {% endif %}
-{% if support_windows %}
-    "Operating System :: OS Independent",
-{% else %}
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
-{% endif %}
     "Programming Language :: Python",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Rust",

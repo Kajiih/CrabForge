@@ -5,10 +5,11 @@
 Before committing changes to `CrabForge`, run the full local verification matrix:
 
 ```bash
-python3 scripts/verify_template.py --with-wheel
+omnicoach code scripts/verify_template.py
+python3 scripts/verify_template.py --with-wheel --with-zizmor
 ```
 
-If `zizmor` is installed locally, pass `--with-zizmor` as well. When changing a Renovate config, also run the validator that CI runs:
+`--with-zizmor` falls back to `uvx zizmor` if `zizmor` is not installed locally. When changing a Renovate config, also run the validator that CI runs:
 
 ```bash
 npx --yes --package renovate@45.4.0 -- renovate-config-validator --strict default.json .github/renovate.json template/.github/renovate.json

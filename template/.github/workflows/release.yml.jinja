@@ -31,7 +31,6 @@ jobs:
     with:
       bin_name: "{{ package_name }}"
       build_wheels: {{ python_wheel | lower }}
-      windows: {{ support_windows | lower }}
 
 {% endif %}
   github-release:

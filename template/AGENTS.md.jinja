@@ -29,7 +29,9 @@ When adding a new top-level module under `src/`:
 
 ## Packaging & Security Invariants
 
+{% if project_type == 'cli' %}
 - **No post-link `strip` on macOS:** `[profile.release]` intentionally omits `strip = "symbols"` so Apple Silicon binaries{% if python_wheel %} and `cp310-abi3` wheels (`_{{ crate_name }}.abi3.so`){% endif %} keep their linker-generated ad-hoc `LC_CODE_SIGNATURE` intact (`codesign --verify --strict`). Only Linux release artifacts strip symbols explicitly in `Kajiih/CrabForge`'s reusable `rust-release-artifacts.yml`.
+{% endif %}
 - **Release tags match the crate version:** Bump `[workspace.package] version` in `Cargo.toml` before pushing a `v<version>` tag; the release workflow refuses to publish a tag that disagrees with it.
 {% if project_type == 'cli' %}
 - **EPIPE-safe output:** Write CLI output via unlocked `io::stdout()` / `io::stderr()` handles and treat `io::ErrorKind::BrokenPipe` as exit code `0`.

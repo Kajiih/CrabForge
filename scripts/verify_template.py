@@ -123,40 +123,6 @@ VARIANTS: tuple[Variant, ...] = (
             "src/bin",
         ),
     ),
-    Variant(
-        name="cli-unix-wheel",
-        answers={
-            "package_name": "demo-unix-cli",
-            "description": "Demo POSIX-only CLI with Python wheel packaging",
-            "project_type": "cli",
-            "python_wheel": True,
-            "support_windows": False,
-            "github_owner": "Kajiih",
-            "github_repo": "demo-unix-cli",
-            "author_name": "Julian Paquerot",
-            "license": "MIT",
-            "publish_crates_io": False,
-            "publish_pypi": False,
-        },
-        expected_present=(
-            ".copier-answers.yml",
-            ".github/renovate.json",
-            ".github/zizmor.yml",
-            ".github/workflows/ci.yml",
-            ".github/workflows/release.yml",
-            "pyproject.toml",
-            "crates/demo-unix-cli-py/Cargo.toml",
-            "crates/demo-unix-cli-py/src/lib.rs",
-            "src/architecture.rs",
-            "src/cli.rs",
-            "src/bin/demo-unix-cli.rs",
-            "tests/architecture_conformance.rs",
-            "tests/wheel/conftest.py",
-            "tests/wheel/test_wheel.py",
-        ),
-        expected_absent=("src/core.rs",),
-        has_wheel=False,
-    ),
 )
 
 
@@ -304,53 +270,6 @@ def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
     for job, expected in publish_jobs.items():
         if (job in release_text) != expected:
             raise SystemExit(f"[{variant.name}] release.yml `{job}` presence should be {expected}")
-    _assert_platform_config(
-        dest=dest,
-        variant=variant,
-        ci_text=ci_text,
-        release_text=release_text,
-    )
-
-
-def _assert_platform_config(
-    *,
-    dest: pathlib.Path,
-    variant: Variant,
-    ci_text: str,
-    release_text: str,
-) -> None:
-    """Assert Windows toggle wiring in workflows, binstall metadata, and Python classifiers."""
-    support_windows = bool(variant.answers.get("support_windows", True))
-    windows_input = f"windows: {str(support_windows).lower()}"
-    if windows_input not in ci_text:
-        raise SystemExit(f"[{variant.name}] ci.yml missing `{windows_input}`")
-
-    if variant.answers["project_type"] == "cli":
-        if windows_input not in release_text:
-            raise SystemExit(f"[{variant.name}] release.yml missing `{windows_input}`")
-        cargo_toml = (dest / "Cargo.toml").read_text(encoding="utf-8")
-        has_win_override = (
-            "[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]" in cargo_toml
-        )
-        if has_win_override != support_windows:
-            raise SystemExit(
-                f"[{variant.name}] Cargo.toml Windows binstall override should be {support_windows}"
-            )
-
-    if variant.answers.get("python_wheel", False):
-        pyproject_text = (dest / "pyproject.toml").read_text(encoding="utf-8")
-        if ('"Operating System :: OS Independent"' in pyproject_text) != support_windows:
-            raise SystemExit(
-                f"[{variant.name}] pyproject.toml OS Independent classifier should be {support_windows}"
-            )
-        for posix_classifier in (
-            '"Operating System :: POSIX :: Linux"',
-            '"Operating System :: MacOS"',
-        ):
-            if (posix_classifier in pyproject_text) == support_windows:
-                raise SystemExit(
-                    f"[{variant.name}] pyproject.toml `{posix_classifier}` mismatches support_windows={support_windows}"
-                )
 
 
 def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:
@@ -449,7 +368,7 @@ def _verify_untagged_ref(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Pat
 
 def _verify_rejected_answers(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path) -> None:
     """Verify `copier.yml` rejects wheel and PyPI answers the project type cannot use."""
-    _, cli_only, library, _ = VARIANTS
+    _, cli_only, library = VARIANTS
     invalid_answers = {
         "library-with-wheel": {**library.answers, "python_wheel": True},
         "pypi-without-wheel": {**cli_only.answers, "publish_pypi": True},
