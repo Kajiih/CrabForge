@@ -73,6 +73,16 @@
       "labels": [
         "template"
       ]
+    },
+    {
+      "description": "Do not delay first-party CrabForge reusable workflow updates with the third-party cooldown.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "Kajiih/CrabForge"
+      ],
+      "minimumReleaseAge": null
     }
   ]
 }
