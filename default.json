@@ -3,7 +3,9 @@
   "description": "Shared Renovate policy for Kajiih/CrabForge and the Rust projects it scaffolds.",
   "extends": [
     "config:recommended",
-    "helpers:pinGitHubActionDigests"
+    "helpers:pinGitHubActionDigests",
+    "security:minimumReleaseAgeCrate",
+    "security:minimumReleaseAgePypi"
   ],
   "schedule": [
     "before 6am on Monday"
@@ -16,6 +18,23 @@
     ]
   },
   "packageRules": [
+    {
+      "description": "Wait 7 days after release for third-party crates, PyPI packages, and GitHub Actions so short-lived supply-chain compromises are detected and yanked first (security alerts bypass this automatically; lockFileMaintenance and pinning stay exempt via the security presets).",
+      "matchDatasources": [
+        "crate",
+        "pypi",
+        "github-tags",
+        "github-releases"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "minimumReleaseAge": "7 days",
+      "internalChecksFilter": "strict"
+    },
     {
       "description": "Group non-major GitHub Actions updates into a single weekly PR.",
       "matchManagers": [
@@ -45,10 +64,11 @@
       "commitMessagePrefix": "chore(deps):"
     },
     {
-      "description": "Track CrabForge Copier template releases distinctly.",
+      "description": "Track CrabForge Copier template releases distinctly without cooldown delay.",
       "matchManagers": [
         "copier"
       ],
+      "minimumReleaseAge": null,
       "commitMessagePrefix": "chore(template):",
       "labels": [
         "template"
