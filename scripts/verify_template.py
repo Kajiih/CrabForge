@@ -44,7 +44,7 @@ VARIANTS: tuple[Variant, ...] = (
             "github_repo": "demo-config-sync",
             "author_name": "Julian Paquerot",
             "license": "MIT",
-            "publish_crates_io": False,
+            "publish_crates_io": True,
             "publish_pypi": True,
         },
         expected_present=(
@@ -77,7 +77,7 @@ VARIANTS: tuple[Variant, ...] = (
             "github_repo": "demo-bin",
             "author_name": "Julian Paquerot",
             "license": "Apache-2.0",
-            "publish_crates_io": True,
+            "publish_crates_io": False,
         },
         expected_present=(
             ".copier-answers.yml",
@@ -203,8 +203,10 @@ def _verify_variant(
 
     _assert_layout(dest, variant)
     _assert_setup_checklist(copy_output, variant)
+    license_text = (dest / "LICENSE").read_text(encoding="utf-8")
+    if license_text.startswith("\n") or not license_text.endswith("\n") or license_text.endswith("\n\n"):
+        raise SystemExit(f"[{variant.name}] LICENSE must start cleanly and end with a single newline")
     if variant.answers["license"] == "MIT OR Apache-2.0":
-        license_text = (dest / "LICENSE").read_text(encoding="utf-8")
         if "MIT License" not in license_text or "Apache License" not in license_text:
             raise SystemExit(f"[{variant.name}] Dual license missing MIT or Apache-2.0 text")
 
