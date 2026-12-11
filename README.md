@@ -59,7 +59,6 @@ This renders all three canonical variants (`cli-wheel`, `cli-only`, `library`), 
 
 Planned incremental improvements:
 
-- [ ] Adopt CrabForge retroactively into `Kajiih/adfontes` and `Kajiih/omnicoach` (switching their CI/release workflows to CrabForge reusable workflows).
 - [ ] Add optional `cargo-deny` (`deny.toml`) and `cargo-nextest` support in `rust-ci.yml` when repositories need advisory/license enforcement or faster test matrices.
 - [ ] Prototype composable Copier overlays (separate `.copier-answers.<overlay>.yml` files) for optional stdio MCP server scaffolding and collocated agent `SKILL.md` bundles once ≥2 repos share the pattern.
 - [ ] Evaluate extracting `define_architecture!` and conformance helpers into a tiny shared crate if the macro evolves frequently across ≥5 active repositories.
