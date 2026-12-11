@@ -32,4 +32,4 @@ npx --yes --package renovate@45.4.0 -- renovate-config-validator --strict defaul
 Every line a generated project receives has exactly one updater, so `copier update` merges never conflict with Renovate edits:
 
 - **Rendered `ci.yml` and `release.yml` belong to the template.** The template's `.github/renovate.json` stops downstream Renovate from touching them, and CrabForge's own Renovate config scans `template/.github/workflows/*.jinja` so their action pins stay current here.
-- **Dependency versions belong to the generated project.** The versions in `template/Cargo.toml.jinja` and the PyO3 crate manifest only seed new projects; downstream Renovate updates them afterwards. Never bump them in a template release, because that edit would conflict with the downstream bumps.
+- **Dependency versions belong to the generated project.** The versions in `template/Cargo.toml.jinja`, the PyO3 crate manifest, and `pyproject.toml` only seed new projects; downstream Renovate updates them afterwards. Never bump them in a template release, because that edit would conflict with the downstream bumps.
