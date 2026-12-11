@@ -13,7 +13,7 @@ CrabForge separates boilerplate into three update layers so downstream repositor
 ```bash
 jj git init --colocate my-project
 cd my-project
-uvx --from 'copier>=9.4,<10' copier copy gh:Kajiih/CrabForge .
+uvx --from 'copier>=9.4,<10' copier copy https://github.com/Kajiih/CrabForge .
 cargo generate-lockfile
 ```
 
