@@ -19,7 +19,7 @@ Run the narrowest verification checks covering your changes, and run the full ga
 
 ## Architecture & Component Boundaries
 
-`{{ package_name }}` enforces compile-time acyclicity across the declared component catalog in `src/architecture.rs` and verifies root declarations and top-level module parity{% if project_type == 'cli' %}, the narrowed `src/lib.rs` public surface (`architecture`, `cli`, and `architecture_component!`){% endif %}{% if python_wheel %}, and the `crates/{{ package_name }}-py` -> `{{ crate_name }}::cli` boundary{% endif %} in `tests/architecture_conformance.rs`. Intra-crate component edges and `owns_external` crate ownership document the structural contract checked during review via `omnicoach graph`.
+`{{ package_name }}` enforces compile-time acyclicity across the declared component catalog in `src/architecture.rs` and verifies root declarations and top-level module parity{% if project_type == 'cli' %}, the `#[doc(hidden)]`-only `src/lib.rs` surface (`architecture`, `cli`, and `architecture_component!`){% endif %}{% if python_wheel %}, and the `crates/{{ package_name }}-py` -> `{{ crate_name }}::cli` boundary{% endif %} in `tests/architecture_conformance.rs`. Intra-crate component edges and `owns_external` crate ownership document the structural contract checked during review via `omnicoach graph`.
 
 When adding a new top-level module under `src/`:
 

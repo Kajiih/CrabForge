@@ -1,4 +1,10 @@
 //! {{ description }}
+{% if project_type == 'cli' %}
+//!
+//! `{{ package_name }}` is distributed as a CLI executable and does **not** expose a public Rust
+//! library API. The `#[doc(hidden)]` modules below exist solely to support
+//! `src/bin/{{ package_name }}.rs`{% if python_wheel %}, the `{{ package_name }}-py` wheel bridge,{% endif %} and architecture conformance tests.
+{% endif %}
 
 #[cfg(test)]
 #[macro_use]
@@ -17,6 +23,7 @@ macro_rules! architecture_component {
 #[doc(hidden)]
 pub mod architecture;
 {% if project_type == 'cli' %}
+#[doc(hidden)]
 pub mod cli;
 {% else %}
 pub mod core;
