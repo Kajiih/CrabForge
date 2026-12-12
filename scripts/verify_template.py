@@ -54,6 +54,7 @@ VARIANTS: tuple[Variant, ...] = (
             ".github/workflows/ci.yml",
             ".github/workflows/release.yml",
             "pyproject.toml",
+            "rustfmt.toml",
             "crates/demo-config-sync-py/Cargo.toml",
             "crates/demo-config-sync-py/src/lib.rs",
             "src/architecture.rs",
@@ -83,6 +84,7 @@ VARIANTS: tuple[Variant, ...] = (
             ".copier-answers.yml",
             ".github/workflows/ci.yml",
             ".github/workflows/release.yml",
+            "rustfmt.toml",
             "src/architecture.rs",
             "src/cli.rs",
             "src/bin/demo-bin.rs",
@@ -111,6 +113,7 @@ VARIANTS: tuple[Variant, ...] = (
             ".copier-answers.yml",
             ".github/workflows/ci.yml",
             ".github/workflows/release.yml",
+            "rustfmt.toml",
             "src/architecture.rs",
             "src/core.rs",
             "tests/architecture_conformance.rs",
@@ -171,7 +174,9 @@ def _snapshot_template_repo(workspace_root: pathlib.Path) -> pathlib.Path:
     shutil.copytree(
         REPO_ROOT,
         tmpl_repo,
-        ignore=shutil.ignore_patterns(".git", ".jj", "target", "dist", "__pycache__", ".venv", "scratch"),
+        ignore=shutil.ignore_patterns(
+            ".git", ".jj", "target", "dist", "__pycache__", ".venv", "scratch"
+        ),
     )
     _git(["init", "-b", "main"], cwd=tmpl_repo)
     _git(["add", "."], cwd=tmpl_repo)
@@ -204,14 +209,26 @@ def _verify_variant(
     _assert_layout(dest, variant)
     _assert_setup_checklist(copy_output, variant)
     license_text = (dest / "LICENSE").read_text(encoding="utf-8")
-    if license_text.startswith("\n") or not license_text.endswith("\n") or license_text.endswith("\n\n"):
-        raise SystemExit(f"[{variant.name}] LICENSE must start cleanly and end with a single newline")
+    if (
+        license_text.startswith("\n")
+        or not license_text.endswith("\n")
+        or license_text.endswith("\n\n")
+    ):
+        raise SystemExit(
+            f"[{variant.name}] LICENSE must start cleanly and end with a single newline"
+        )
     if variant.answers["license"] == "MIT OR Apache-2.0":
         if "MIT License" not in license_text or "Apache License" not in license_text:
-            raise SystemExit(f"[{variant.name}] Dual license missing MIT or Apache-2.0 text")
+            raise SystemExit(
+                f"[{variant.name}] Dual license missing MIT or Apache-2.0 text"
+            )
 
     _run(["cargo", "fmt", "--check"], cwd=dest)
-    _run(["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"], cwd=dest)
+    _run(["rustfmt", "--check", "tests/architecture_conformance.rs"], cwd=dest)
+    _run(
+        ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+        cwd=dest,
+    )
     _run(["cargo", "test", "--workspace"], cwd=dest)
     doc_env = {"RUSTDOCFLAGS": "-D warnings"}
     _run(["cargo", "doc", "--workspace", "--no-deps"], cwd=dest, extra_env=doc_env)
@@ -238,7 +255,9 @@ def _assert_setup_checklist(copy_output: str, variant: Variant) -> None:
     }
     for step, expected in expected_steps.items():
         if (step in copy_output) != expected:
-            raise SystemExit(f"[{variant.name}] setup checklist `{step}` presence should be {expected}")
+            raise SystemExit(
+                f"[{variant.name}] setup checklist `{step}` presence should be {expected}"
+            )
 
 
 def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
@@ -260,10 +279,14 @@ def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
     }
     for workflow, (text, calls_crabforge) in expected_refs.items():
         if "${{" not in text:
-            raise SystemExit(f"[{variant.name}] {workflow} lost GitHub Actions expressions")
+            raise SystemExit(
+                f"[{variant.name}] {workflow} lost GitHub Actions expressions"
+            )
         refs = re.findall(r"Kajiih/CrabForge/\S+@(\S+)", text)
         if bool(refs) != calls_crabforge or any(ref != "v0.1.0" for ref in refs):
-            raise SystemExit(f"[{variant.name}] {workflow} has unexpected CrabForge refs: {refs}")
+            raise SystemExit(
+                f"[{variant.name}] {workflow} has unexpected CrabForge refs: {refs}"
+            )
 
     publish_jobs = {
         "publish-pypi:": bool(variant.answers.get("publish_pypi", False)),
@@ -271,17 +294,37 @@ def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
     }
     for job, expected in publish_jobs.items():
         if (job in release_text) != expected:
-            raise SystemExit(f"[{variant.name}] release.yml `{job}` presence should be {expected}")
+            raise SystemExit(
+                f"[{variant.name}] release.yml `{job}` presence should be {expected}"
+            )
 
 
 def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:
     _run(["cargo", "build", "--locked", "--release", "--bin", pkg_name], cwd=dest)
     _run(
-        ["uvx", "--from", "maturin>=1.15,<2.0", "maturin", "build", "--release", "--locked", "--out", "dist/wheels"],
+        [
+            "uvx",
+            "--from",
+            "maturin>=1.15,<2.0",
+            "maturin",
+            "build",
+            "--release",
+            "--locked",
+            "--out",
+            "dist/wheels",
+        ],
         cwd=dest,
     )
     _run(
-        ["uvx", "--from", "maturin>=1.15,<2.0", "maturin", "sdist", "--out", "dist/sdist"],
+        [
+            "uvx",
+            "--from",
+            "maturin>=1.15,<2.0",
+            "maturin",
+            "sdist",
+            "--out",
+            "dist/sdist",
+        ],
         cwd=dest,
     )
     _run(
@@ -311,7 +354,9 @@ def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:
     )
 
 
-def _verify_copier_update(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path) -> None:
+def _verify_copier_update(
+    *, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path
+) -> None:
     """Verify Day-2 `copier update` propagates template changes without overwriting user files."""
     print("[2/3] Verifying Day-2 copier update preserves user-owned files", flush=True)
     project = workspace_root / "update-target"
@@ -342,7 +387,9 @@ def _verify_copier_update(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Pa
 
     _run([*_copier_cmd(), "update", "--defaults", "--skip-answered"], cwd=project)
 
-    if "# Updated in v0.2.0" not in (project / "clippy.toml").read_text(encoding="utf-8"):
+    if "# Updated in v0.2.0" not in (project / "clippy.toml").read_text(
+        encoding="utf-8"
+    ):
         raise SystemExit("copier update did not propagate upstream clippy.toml change")
     if (project / "README.md").read_text(encoding="utf-8") != readme_sentinel:
         raise SystemExit("copier update overwrote user-owned README.md")
@@ -350,25 +397,39 @@ def _verify_copier_update(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Pa
         raise SystemExit("copier update overwrote user-owned src/cli.rs")
     if bin_path.read_text(encoding="utf-8") != bin_custom:
         raise SystemExit("copier update overwrote user-owned src/bin/demo-bin.rs")
-    if "@v0.2.0" not in (project / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"):
-        raise SystemExit("copier update did not advance reusable workflow ref to @v0.2.0")
+    if "@v0.2.0" not in (project / ".github" / "workflows" / "ci.yml").read_text(
+        encoding="utf-8"
+    ):
+        raise SystemExit(
+            "copier update did not advance reusable workflow ref to @v0.2.0"
+        )
 
 
-def _verify_untagged_ref(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path) -> None:
+def _verify_untagged_ref(
+    *, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path
+) -> None:
     """Verify a copy from an untagged template commit calls the reusable workflows at `main`."""
     print("[3/3] Verifying untagged template copies fall back to @main", flush=True)
     readme = tmpl_repo / "README.md"
-    readme.write_text(readme.read_text(encoding="utf-8") + "\nUntagged change.\n", encoding="utf-8")
+    readme.write_text(
+        readme.read_text(encoding="utf-8") + "\nUntagged change.\n", encoding="utf-8"
+    )
     _git(["commit", "-am", "untagged change"], cwd=tmpl_repo)
 
     project = workspace_root / "untagged-target"
-    _copier_copy(VARIANTS[2].answers, src=tmpl_repo, dest=project, extra_args=("--vcs-ref=HEAD",))
+    _copier_copy(
+        VARIANTS[2].answers, src=tmpl_repo, dest=project, extra_args=("--vcs-ref=HEAD",)
+    )
     ci_text = (project / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     if "rust-ci.yml@main\n" not in ci_text:
-        raise SystemExit("copy from an untagged commit must call CrabForge workflows at @main")
+        raise SystemExit(
+            "copy from an untagged commit must call CrabForge workflows at @main"
+        )
 
 
-def _verify_rejected_answers(*, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path) -> None:
+def _verify_rejected_answers(
+    *, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path
+) -> None:
     """Verify `copier.yml` rejects wheel and PyPI answers the project type cannot use."""
     _, cli_only, library = VARIANTS
     invalid_answers = {
