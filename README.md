@@ -57,11 +57,13 @@ This renders all three canonical variants (`cli-wheel`, `cli-only`, `library`), 
 
 ## Roadmap
 
-Planned incremental improvements:
+Planned incremental improvements and open evaluations:
 
 - [ ] Add optional `cargo-deny` (`deny.toml`) and `cargo-nextest` support in `rust-ci.yml` when repositories need advisory/license enforcement or faster test matrices.
-- [ ] Prototype composable Copier overlays (separate `.copier-answers.<overlay>.yml` files) for optional stdio MCP server scaffolding and collocated agent `SKILL.md` bundles once ≥2 repos share the pattern.
-- [ ] Evaluate extracting `define_architecture!` and conformance helpers into a tiny shared crate if the macro evolves frequently across ≥5 active repositories.
+- [ ] Evaluate supply-chain and release-artifact hardening in `release.yml.jinja` (SLSA build provenance via `actions/attest-build-provenance`, `SHA256SUMS`, and installer ideas from `cargo-dist` compatible with `zizmor`, SHA-pinning, and PyO3 wheels).
+- [ ] Evaluate `cargo-semver-checks` in `rust-ci.yml` for published library crates (`project_type == 'library'` + `publish_crates_io`) and an explicit MSRV policy (`rust-version` + CI verification) with Edition 2024's MSRV-aware `resolver = "3"`.
+- [ ] Investigate partial and composable adoption via granular reusable workflow inputs and Copier overlays (dynamic `_subdirectory` with separate `.copier-answers.<overlay>.yml` files, including Renovate multi-answers tracking) for bespoke repositories, stdio MCP scaffolding, and collocated agent `SKILL.md` bundles.
+- [ ] Move DAG/catalog-completeness conformance checks into [`omnicoach`](https://github.com/Kajiih/omnicoach) (keeping `tests/architecture_conformance.rs` thin) and evaluate extracting `define_architecture!` into a zero-dependency macro-only crate if the macro evolves frequently across ≥5 active repositories.
 
 ## License
 
