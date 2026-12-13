@@ -10,6 +10,7 @@ Run the narrowest verification checks covering your changes, and run the full ga
 - `RUSTDOCFLAGS=-D warnings cargo doc --workspace --no-deps --locked`
 - `RUSTDOCFLAGS=-D warnings cargo doc --workspace --no-deps --document-private-items --locked`
 - `omnicoach code`
+- `cargo deny --workspace --locked check`
 {% if publish_crates_io %}
 - `cargo publish --dry-run --locked`
 {% endif %}

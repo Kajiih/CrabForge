@@ -5,7 +5,7 @@ Rust project template, reusable GitHub Actions workflows, and Renovate preset fo
 CrabForge separates boilerplate into three update layers so downstream repositories stay minimal and drift-free:
 
 - **Referenced (zero drift):** [`.github/workflows/rust-ci.yml`](.github/workflows/rust-ci.yml), [`.github/workflows/rust-release-artifacts.yml`](.github/workflows/rust-release-artifacts.yml), and [`default.json`](default.json) (Renovate preset). Both reusable workflows only build, test, and upload artifacts. Downstream repos hold a thin `ci.yml` caller, a `release.yml` that calls the artifact build and runs the publishing jobs, and a minimal Renovate config.
-- **Synced via Copier 3-way merge:** Strict `[workspace.lints]` and `[profile.release]` in `Cargo.toml`, `clippy.toml`, `rustfmt.toml`, `tests/architecture_conformance.rs`, `AGENTS.md`, `.gitignore`, and optional PyO3/maturin wheel packaging (`crates/<name>-py`, `pyproject.toml`, `tests/wheel`).
+- **Synced via Copier 3-way merge:** Strict `[workspace.lints]` and `[profile.release]` in `Cargo.toml`, `clippy.toml`, `rustfmt.toml`, `deny.toml`, `tests/architecture_conformance.rs`, `AGENTS.md`, `.gitignore`, and optional PyO3/maturin wheel packaging (`crates/<name>-py`, `pyproject.toml`, `tests/wheel`).
 - **Scaffolded once (`_skip_if_exists`):** `src/architecture.rs` (compile-time acyclic component DAG), `src/lib.rs`, `src/cli.rs` or `src/core.rs`, `src/bin/<name>.rs`, and `README.md`.
 
 ## Day-0: Create a New Rust Project
@@ -22,7 +22,7 @@ Every generated repository includes:
 - **Edition 2024 + Resolver 3** with strict `[workspace.lints]` (`clippy::pedantic`, `nursery`, `cargo`, `unwrap_used`/`expect_used`/`panic` denied outside tests, `missing_docs`, `unsafe_code = "deny"`).
 - **Mandatory compile-time Architecture DAG** (`src/architecture.rs` + `tests/architecture_conformance.rs`) verifying topological acyclicity, top-level module parity, narrowed public surface, and (for Python wheels) `crates/<name>-py` isolation.
 - **Optional `cp310-abi3` Python wheel packaging** (enabled by default for CLIs, skipped for libraries) with `maturin`, Apple Silicon Mach-O `LC_CODE_SIGNATURE` preservation, and `pytest tests/wheel` verification across Python `3.10` and `3.14`.
-- **`zizmor`-audited CI & Release callers** targeting 3-platform standalone binaries (`x86_64`/`aarch64` static `musl` and Apple Silicon `aarch64` macOS), optional PyO3 wheels (Linux `x86_64`/`aarch64` `manylinux_2_28` and Apple Silicon macOS), and optional OIDC trusted publishing to PyPI and crates.io.
+- **`zizmor`-audited CI & Release callers** with `cargo-deny` dependency auditing (`deny.toml`), targeting 3-platform standalone binaries (`x86_64`/`aarch64` static `musl` and Apple Silicon `aarch64` macOS), optional PyO3 wheels (Linux `x86_64`/`aarch64` `manylinux_2_28` and Apple Silicon macOS), and optional OIDC trusted publishing to PyPI and crates.io.
 
 ### Publishing Setup
 
@@ -50,16 +50,16 @@ With the Renovate GitHub App enabled on your repositories, Renovate also watches
 ## Verifying CrabForge Locally
 
 ```bash
-python3 scripts/verify_template.py --with-wheel
+python3 scripts/verify_template.py --with-wheel --with-zizmor --with-deny
 ```
 
-This renders all three canonical variants (`cli-wheel`, `cli-only`, `library`), checks `cargo fmt`, `cargo clippy`, `cargo test`, public and private `cargo doc`, `omnicoach code`, `maturin` wheel/sdist verification across Python `3.10` and `3.14`, and a full `v0.1.0 -> v0.2.0` `copier update` cycle.
+This renders all three canonical variants (`cli-wheel`, `cli-only`, `library`), checks `cargo fmt`, `cargo clippy`, `cargo test`, public and private `cargo doc`, `omnicoach code`, `cargo deny`, `zizmor`, `maturin` wheel/sdist verification across Python `3.10` and `3.14`, and a full `v0.1.0 -> v0.2.0` `copier update` cycle (`--with-deny` requires `cargo-deny` on `PATH` and network access for RustSec advisories).
 
 ## Roadmap
 
 Planned incremental improvements and open evaluations:
 
-- [ ] Add optional `cargo-deny` (`deny.toml`) and `cargo-nextest` support in `rust-ci.yml` when repositories need advisory/license enforcement or faster test matrices.
+- [ ] Add optional `cargo-nextest` support in `rust-ci.yml` when repositories need process-per-test isolation, per-test timeouts, or faster test execution on the CI critical path.
 - [ ] Evaluate supply-chain and release-artifact hardening in `release.yml.jinja` (SLSA build provenance via `actions/attest-build-provenance`, `SHA256SUMS`, and installer ideas from `cargo-dist` compatible with `zizmor`, SHA-pinning, and PyO3 wheels).
 - [ ] Evaluate `cargo-semver-checks` in `rust-ci.yml` for published library crates (`project_type == 'library'` + `publish_crates_io`) and an explicit MSRV policy (`rust-version` + CI verification) with Edition 2024's MSRV-aware `resolver = "3"`.
 - [ ] Investigate partial and composable adoption via granular reusable workflow inputs and Copier overlays (dynamic `_subdirectory` with separate `.copier-answers.<overlay>.yml` files, including Renovate multi-answers tracking) for bespoke repositories, stdio MCP scaffolding, and collocated agent `SKILL.md` bundles.

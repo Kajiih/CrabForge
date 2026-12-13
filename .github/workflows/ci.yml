@@ -32,11 +32,11 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
-          tool: uv,zizmor
+          tool: uv,zizmor,cargo-deny
       - name: Lint verification script with omnicoach
         run: uvx omnicoach code scripts/verify_template.py
       - name: Run template verification matrix
-        run: python3 scripts/verify_template.py --with-wheel --with-zizmor
+        run: python3 scripts/verify_template.py --with-wheel --with-zizmor --with-deny
 
   renovate-config:
     name: Validate Renovate configs

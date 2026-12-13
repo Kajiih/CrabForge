@@ -4,12 +4,13 @@
 
 Before committing changes to `CrabForge`, run the full local verification matrix:
 
+<!-- TODO: I feel like this is repeating the readme, is it ricr? -->
 ```bash
 omnicoach code scripts/verify_template.py
-python3 scripts/verify_template.py --with-wheel --with-zizmor
+python3 scripts/verify_template.py --with-wheel --with-zizmor --with-deny
 ```
 
-`--with-zizmor` falls back to `uvx zizmor` if `zizmor` is not installed locally. When changing a Renovate config, also run the validator that CI runs:
+`--with-zizmor` falls back to `uvx zizmor` if `zizmor` is not installed locally; `--with-deny` requires `cargo-deny` on `PATH` and network access to fetch the RustSec advisory database. When changing a Renovate config, also run the validator that CI runs:
 
 ```bash
 npx --yes --package renovate@45.4.0 -- renovate-config-validator --strict default.json .github/renovate.json template/.github/renovate.json

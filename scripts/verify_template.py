@@ -15,10 +15,20 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 COMMAND_TIMEOUT = datetime.timedelta(minutes=10)
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class VerifyOptions:
+    """Verification gates enabled for a template matrix run."""
+
+    with_wheel: bool = False
+    with_zizmor: bool = False
+    with_deny: bool = False
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -53,6 +63,7 @@ VARIANTS: tuple[Variant, ...] = (
             ".github/zizmor.yml",
             ".github/workflows/ci.yml",
             ".github/workflows/release.yml",
+            "deny.toml",
             "pyproject.toml",
             "rustfmt.toml",
             "crates/demo-config-sync-py/Cargo.toml",
@@ -84,6 +95,7 @@ VARIANTS: tuple[Variant, ...] = (
             ".copier-answers.yml",
             ".github/workflows/ci.yml",
             ".github/workflows/release.yml",
+            "deny.toml",
             "rustfmt.toml",
             "src/architecture.rs",
             "src/cli.rs",
@@ -113,6 +125,7 @@ VARIANTS: tuple[Variant, ...] = (
             ".copier-answers.yml",
             ".github/workflows/ci.yml",
             ".github/workflows/release.yml",
+            "deny.toml",
             "rustfmt.toml",
             "src/architecture.rs",
             "src/core.rs",
@@ -130,7 +143,7 @@ VARIANTS: tuple[Variant, ...] = (
 
 
 def main() -> int:
-    """Parse CLI flags and run the template matrix, wheel, zizmor, and Day-2 update checks."""
+    """Parse CLI flags and run the template matrix, deny, wheel, zizmor, and Day-2 update checks."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--with-wheel",
@@ -142,9 +155,25 @@ def main() -> int:
         action="store_true",
         help="Run `zizmor --offline` on CrabForge and every rendered project.",
     )
+    parser.add_argument(
+        "--with-deny",
+        action="store_true",
+        help="Run `cargo deny --workspace --locked check` on every rendered project.",
+    )
     args = parser.parse_args()
+    options = VerifyOptions(
+        with_wheel=args.with_wheel,
+        with_zizmor=args.with_zizmor,
+        with_deny=args.with_deny,
+    )
 
-    if args.with_zizmor:
+    if options.with_deny and shutil.which("cargo-deny") is None:
+        raise SystemExit(
+            "--with-deny requires `cargo-deny` on PATH "
+            "(install via `cargo binstall cargo-deny` or `cargo install --locked cargo-deny`)"
+        )
+
+    if options.with_zizmor:
         print("[zizmor] Auditing CrabForge workflows", flush=True)
         _run([*_zizmor_cmd(), "."], cwd=REPO_ROOT)
 
@@ -158,8 +187,7 @@ def main() -> int:
                 variant=variant,
                 tmpl_repo=tmpl_repo,
                 workspace_root=workspace_root,
-                with_wheel=args.with_wheel,
-                with_zizmor=args.with_zizmor,
+                options=options,
             )
         _verify_copier_update(tmpl_repo=tmpl_repo, workspace_root=workspace_root)
         _verify_untagged_ref(tmpl_repo=tmpl_repo, workspace_root=workspace_root)
@@ -190,17 +218,15 @@ def _verify_variant(
     variant: Variant,
     tmpl_repo: pathlib.Path,
     workspace_root: pathlib.Path,
-    with_wheel: bool,
-    with_zizmor: bool,
+    options: VerifyOptions,
 ) -> None:
-    """Render one CrabForge variant and run all Rust, omnicoach, zizmor, and wheel checks.
+    """Render one CrabForge variant and run Rust, omnicoach, deny, zizmor, and wheel checks.
 
     Args:
         variant: Template variant answers and expected filesystem layout.
         tmpl_repo: Local tagged Git snapshot of the CrabForge template repository.
         workspace_root: Temporary directory under which the variant is rendered.
-        with_wheel: When true, build and verify the maturin wheel and sdist if enabled.
-        with_zizmor: When true, audit rendered GitHub workflows offline with zizmor.
+        options: Verification gates enabled for this variant (`with_wheel`, `with_zizmor`, `with_deny`).
     """
     print(f"[variant: {variant.name}] Rendering and verifying", flush=True)
     dest = workspace_root / variant.name
@@ -209,14 +235,7 @@ def _verify_variant(
     _assert_layout(dest, variant)
     _assert_setup_checklist(copy_output, variant)
     license_text = (dest / "LICENSE").read_text(encoding="utf-8")
-    if (
-        license_text.startswith("\n")
-        or not license_text.endswith("\n")
-        or license_text.endswith("\n\n")
-    ):
-        raise SystemExit(
-            f"[{variant.name}] LICENSE must start cleanly and end with a single newline"
-        )
+    _assert_clean_newlines(license_text, f"[{variant.name}] LICENSE")
     if variant.answers["license"] == "MIT OR Apache-2.0":
         if "MIT License" not in license_text or "Apache License" not in license_text:
             raise SystemExit(
@@ -239,10 +258,13 @@ def _verify_variant(
     )
     _run([*_omnicoach_cmd(), "code"], cwd=dest)
 
-    if with_zizmor:
+    if options.with_deny:
+        _run(["cargo", "deny", "--workspace", "--locked", "check"], cwd=dest)
+
+    if options.with_zizmor:
         _run([*_zizmor_cmd(), "."], cwd=dest)
 
-    if with_wheel and variant.has_wheel:
+    if options.with_wheel and variant.has_wheel:
         _verify_wheel_build(dest, str(variant.answers["package_name"]))
 
 
@@ -261,7 +283,7 @@ def _assert_setup_checklist(copy_output: str, variant: Variant) -> None:
 
 
 def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
-    """Assert expected paths, CrabForge workflow refs, and release publishing jobs per answers."""
+    """Assert expected paths, workflow refs, publishing jobs, and deny.toml structure per answers."""
     for rel in variant.expected_present:
         if not (dest / rel).exists():
             raise SystemExit(f"[{variant.name}] Missing expected path: {rel}")
@@ -297,6 +319,20 @@ def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
             raise SystemExit(
                 f"[{variant.name}] release.yml `{job}` presence should be {expected}"
             )
+
+    deny_text = (dest / "deny.toml").read_text(encoding="utf-8")
+    _assert_clean_newlines(deny_text, f"[{variant.name}] deny.toml")
+    deny_config = tomllib.loads(deny_text)
+    has_targets = bool(deny_config.get("graph", {}).get("targets"))
+    if has_targets != is_cli:
+        raise SystemExit(
+            f"[{variant.name}] deny.toml [graph].targets presence should be {is_cli}"
+        )
+
+
+def _assert_clean_newlines(text: str, label: str) -> None:
+    if text.startswith("\n") or not text.endswith("\n") or text.endswith("\n\n"):
+        raise SystemExit(f"{label} must start cleanly and end with a single newline")
 
 
 def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:
@@ -373,12 +409,30 @@ def _verify_copier_update(
     bin_path = project / "src" / "bin" / "demo-bin.rs"
     bin_custom = bin_path.read_text(encoding="utf-8") + "\n// Custom bin marker\n"
     bin_path.write_text(bin_custom, encoding="utf-8")
+    deny_path = project / "deny.toml"
+    deny_ignore_entry = 'ignore = [{ id = "RUSTSEC-0000-0000", reason = "downstream test exception" }]'
+    deny_orig = deny_path.read_text(encoding="utf-8")
+    if 'unsound = "workspace"\n' not in deny_orig:
+        raise SystemExit('Expected `unsound = "workspace"` in rendered deny.toml')
+    deny_path.write_text(
+        deny_orig.replace(
+            'unsound = "workspace"\n',
+            f'unsound = "workspace"\n{deny_ignore_entry}\n',
+            1,
+        ),
+        encoding="utf-8",
+    )
     _git(["add", "."], cwd=project)
     _git(["commit", "-m", "Initial project + user edits"], cwd=project)
 
     clippy_tmpl = tmpl_repo / "template" / "clippy.toml"
     clippy_tmpl.write_text(
         clippy_tmpl.read_text(encoding="utf-8") + "\n# Updated in v0.2.0\n",
+        encoding="utf-8",
+    )
+    deny_tmpl = tmpl_repo / "template" / "deny.toml.jinja"
+    deny_tmpl.write_text(
+        deny_tmpl.read_text(encoding="utf-8") + "# Updated in v0.2.0\n",
         encoding="utf-8",
     )
     _git(["add", "."], cwd=tmpl_repo)
@@ -391,6 +445,16 @@ def _verify_copier_update(
         encoding="utf-8"
     ):
         raise SystemExit("copier update did not propagate upstream clippy.toml change")
+    merged_deny = deny_path.read_text(encoding="utf-8")
+    if "<<<<<<<" in merged_deny or "# Updated in v0.2.0" not in merged_deny:
+        raise SystemExit("copier update did not cleanly merge upstream deny.toml change")
+    merged_deny_config = tomllib.loads(merged_deny)
+    merged_ignores = merged_deny_config.get("advisories", {}).get("ignore", [])
+    if not any(
+        isinstance(entry, dict) and entry.get("id") == "RUSTSEC-0000-0000"
+        for entry in merged_ignores
+    ):
+        raise SystemExit("copier update dropped downstream deny.toml advisory ignore")
     if (project / "README.md").read_text(encoding="utf-8") != readme_sentinel:
         raise SystemExit("copier update overwrote user-owned README.md")
     if cli_path.read_text(encoding="utf-8") != cli_custom:

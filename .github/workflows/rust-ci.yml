@@ -28,6 +28,11 @@ on:
         required: false
         type: boolean
         default: true
+      check_deny:
+        description: "Run cargo deny --workspace --locked check (requires a deny.toml config)."
+        required: false
+        type: boolean
+        default: true
       extra_test_tools:
         description: "Optional comma-separated taiki-e/install-action tool spec needed by tests (e.g. jj-cli@0.46.0)."
         required: false
@@ -157,6 +162,29 @@ jobs:
         run: |
           uvx --from 'maturin>=1.15,<2.0' maturin sdist --out dist/sdist
           uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir dist/wheels --sdist-dir dist/sdist --reference-binary "target/release/$BIN_NAME" --python 3.10 --python 3.14
+
+  deny:
+    name: Audit dependencies (cargo-deny)
+    if: inputs.check_deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check for deny.toml
+        run: |
+          if [ ! -f deny.toml ] && [ ! -f .deny.toml ] && [ ! -f .cargo/deny.toml ] && [ ! -f .config/deny.toml ]; then
+            echo "rust-ci.yml: no deny.toml found; add deny.toml or pass 'check_deny: false'" >&2
+            exit 1
+          fi
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-deny
+      - run: cargo deny --workspace --locked check
 
   zizmor:
     name: Audit workflows (zizmor)
