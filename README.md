@@ -22,7 +22,7 @@ Every generated repository includes:
 - **Edition 2024 + Resolver 3** with strict `[workspace.lints]` (`clippy::pedantic`, `nursery`, `cargo`, `unwrap_used`/`expect_used`/`panic` denied outside tests, `missing_docs`, `unsafe_code = "deny"`).
 - **Mandatory compile-time Architecture DAG** (`src/architecture.rs` + `tests/architecture_conformance.rs`) verifying topological acyclicity, top-level module parity, narrowed public surface, and (for Python wheels) `crates/<name>-py` isolation.
 - **Optional `cp310-abi3` Python wheel packaging** (enabled by default for CLIs, skipped for libraries) with `maturin`, Apple Silicon Mach-O `LC_CODE_SIGNATURE` preservation, and `pytest tests/wheel` verification across Python `3.10` and `3.14`.
-- **`zizmor`-audited CI & Release callers** with `cargo-deny` dependency auditing (`deny.toml`), targeting 3-platform standalone binaries (`x86_64`/`aarch64` static `musl` and Apple Silicon `aarch64` macOS), optional PyO3 wheels (Linux `x86_64`/`aarch64` `manylinux_2_28` and Apple Silicon macOS), and optional OIDC trusted publishing to PyPI and crates.io.
+- **`zizmor`-audited CI & Release callers** with `cargo-deny` dependency auditing (`deny.toml`), targeting 3-platform standalone binaries (`x86_64`/`aarch64` static `musl` and Apple Silicon `aarch64` macOS), optional PyO3 wheels (Linux `x86_64`/`aarch64` `manylinux_2_28` and Apple Silicon macOS), SLSA v1.0 release artifact attestations on public CLI repositories (`gh attestation verify <artifact> --repo <owner>/<repo>`), and optional OIDC trusted publishing to PyPI and crates.io.
 
 ### Publishing Setup
 
@@ -60,7 +60,7 @@ This renders all three canonical variants (`cli-wheel`, `cli-only`, `library`), 
 Planned incremental improvements and open evaluations:
 
 - [ ] Add optional `cargo-nextest` support in `rust-ci.yml` when repositories need process-per-test isolation, per-test timeouts, or faster test execution on the CI critical path.
-- [ ] Evaluate supply-chain and release-artifact hardening in `release.yml.jinja` (SLSA build provenance via `actions/attest-build-provenance`, `SHA256SUMS`, and installer ideas from `cargo-dist` compatible with `zizmor`, SHA-pinning, and PyO3 wheels).
+- [ ] Audit `cargo-dist` for release distribution ergonomics worth borrowing (shell installers or Homebrew tap hooks) compatible with `zizmor`, SHA-pinning, and PyO3 wheels.
 - [ ] Evaluate `cargo-semver-checks` in `rust-ci.yml` for published library crates (`project_type == 'library'` + `publish_crates_io`) and an explicit MSRV policy (`rust-version` + CI verification) with Edition 2024's MSRV-aware `resolver = "3"`.
 - [ ] Investigate partial and composable adoption via granular reusable workflow inputs and Copier overlays (dynamic `_subdirectory` with separate `.copier-answers.<overlay>.yml` files, including Renovate multi-answers tracking) for bespoke repositories, stdio MCP scaffolding, and collocated agent `SKILL.md` bundles.
 - [ ] Move DAG/catalog-completeness conformance checks into [`omnicoach`](https://github.com/Kajiih/omnicoach) (keeping `tests/architecture_conformance.rs` thin) and evaluate extracting `define_architecture!` into a zero-dependency macro-only crate if the macro evolves frequently across ≥5 active repositories.

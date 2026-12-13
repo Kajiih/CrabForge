@@ -283,7 +283,7 @@ def _assert_setup_checklist(copy_output: str, variant: Variant) -> None:
 
 
 def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
-    """Assert expected paths, workflow refs, publishing jobs, and deny.toml structure per answers."""
+    """Assert expected paths, workflow refs, release jobs, and deny.toml structure per answers."""
     for rel in variant.expected_present:
         if not (dest / rel).exists():
             raise SystemExit(f"[{variant.name}] Missing expected path: {rel}")
@@ -310,11 +310,12 @@ def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
                 f"[{variant.name}] {workflow} has unexpected CrabForge refs: {refs}"
             )
 
-    publish_jobs = {
+    release_jobs = {
+        "attest-release:": is_cli,
         "publish-pypi:": bool(variant.answers.get("publish_pypi", False)),
         "publish-crates:": bool(variant.answers["publish_crates_io"]),
     }
-    for job, expected in publish_jobs.items():
+    for job, expected in release_jobs.items():
         if (job in release_text) != expected:
             raise SystemExit(
                 f"[{variant.name}] release.yml `{job}` presence should be {expected}"
@@ -410,7 +411,9 @@ def _verify_copier_update(
     bin_custom = bin_path.read_text(encoding="utf-8") + "\n// Custom bin marker\n"
     bin_path.write_text(bin_custom, encoding="utf-8")
     deny_path = project / "deny.toml"
-    deny_ignore_entry = 'ignore = [{ id = "RUSTSEC-0000-0000", reason = "downstream test exception" }]'
+    deny_ignore_entry = (
+        'ignore = [{ id = "RUSTSEC-0000-0000", reason = "downstream test exception" }]'
+    )
     deny_orig = deny_path.read_text(encoding="utf-8")
     if 'unsound = "workspace"\n' not in deny_orig:
         raise SystemExit('Expected `unsound = "workspace"` in rendered deny.toml')
@@ -447,7 +450,9 @@ def _verify_copier_update(
         raise SystemExit("copier update did not propagate upstream clippy.toml change")
     merged_deny = deny_path.read_text(encoding="utf-8")
     if "<<<<<<<" in merged_deny or "# Updated in v0.2.0" not in merged_deny:
-        raise SystemExit("copier update did not cleanly merge upstream deny.toml change")
+        raise SystemExit(
+            "copier update did not cleanly merge upstream deny.toml change"
+        )
     merged_deny_config = tomllib.loads(merged_deny)
     merged_ignores = merged_deny_config.get("advisories", {}).get("ignore", [])
     if not any(

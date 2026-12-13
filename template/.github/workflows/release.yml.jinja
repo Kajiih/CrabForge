@@ -18,10 +18,11 @@ concurrency:
 env:
   CRATE_NAME: "{{ package_name }}"
 
-# Publishing jobs live in this file rather than in a reusable workflow: PyPI trusted publishing
-# rejects reusable workflows, and PyPI and crates.io both bind trust to this workflow filename
-# (`release.yml`) and its environment. Publishing only runs for `v*` tag refs (a pushed tag, or
-# `workflow_dispatch` on a tag).
+# Publishing and attestation jobs live in this file rather than in a reusable workflow: PyPI
+# trusted publishing rejects reusable workflows, PyPI and crates.io both bind trust to this
+# workflow filename (`release.yml`) and its environment, and GitHub artifact attestations bind
+# the signing identity to this workflow. Publishing only runs for `v*` tag refs (a pushed tag,
+# or `workflow_dispatch` on a tag).
 jobs:
 {% if project_type == 'cli' %}
   build:
@@ -79,6 +80,27 @@ jobs:
             gh release create "$TAG" "${files[@]}" --generate-notes --title "$TAG"
           fi
 {% endraw %}
+{% if project_type == 'cli' %}
+
+  attest-release:
+    name: Attest release artifacts
+    needs: [github-release]
+    # Artifact attestations are free on public repos; private and internal repos require Enterprise Cloud.
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: "dist/*"
+{% endif %}
 {% if publish_pypi %}
 
   publish-pypi:
