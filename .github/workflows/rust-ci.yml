@@ -84,15 +84,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust toolchain (with musl target)
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - name: Install musl target and toolchain
         if: inputs.check_musl && inputs.bin_name != ''
-        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target x86_64-unknown-linux-musl && rustup default stable
-      - name: Install Rust toolchain
-        if: "!inputs.check_musl || inputs.bin_name == ''"
-        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
-      - name: Install musl toolchain
-        if: inputs.check_musl && inputs.bin_name != ''
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools musl-dev linux-libc-dev
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools musl-dev linux-libc-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -125,6 +122,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    env:
+      BIN_NAME: ${{ inputs.bin_name }}
     strategy:
       fail-fast: false
       matrix:
@@ -146,19 +145,13 @@ jobs:
         with:
           tool: uv
       - name: Build reference binary
-        env:
-          BIN_NAME: ${{ inputs.bin_name }}
         run: cargo build --locked --release --bin "$BIN_NAME"
       - run: uvx --from 'maturin>=1.15,<2.0' maturin build --release --locked --out dist/wheels
       - name: Verify wheel
         if: runner.os == 'macOS'
-        env:
-          BIN_NAME: ${{ inputs.bin_name }}
         run: uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir dist/wheels --reference-binary "target/release/$BIN_NAME" --python 3.10 --python 3.14
       - name: Verify wheel and sdist
         if: runner.os == 'Linux'
-        env:
-          BIN_NAME: ${{ inputs.bin_name }}
         run: |
           uvx --from 'maturin>=1.15,<2.0' maturin sdist --out dist/sdist
           uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir dist/wheels --sdist-dir dist/sdist --reference-binary "target/release/$BIN_NAME" --python 3.10 --python 3.14

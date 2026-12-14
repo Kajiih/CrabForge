@@ -1,9 +1,9 @@
 name: Rust Release Artifacts
 
 # Builds and verifies release artifacts and uploads them to the calling run, with no side effects
-# outside it. Publishing stays in the caller's own release workflow (see the CrabForge README,
-# "Publishing Setup"). Builds start from scratch with no shared caches (`zizmor` cache-poisoning
-# rule).
+# outside it. Publishing and attestation stay in the caller's own release workflow (see the
+# CrabForge README, "Publishing Setup"). Builds start from scratch with no shared caches
+# (`zizmor` cache-poisoning rule).
 
 on:
   workflow_call:
@@ -35,6 +35,7 @@ jobs:
     permissions:
       contents: read
     strategy:
+      fail-fast: false
       matrix:
         include:
           - runner: ubuntu-latest
@@ -123,6 +124,7 @@ jobs:
       contents: read
     env:
       BIN_NAME: ${{ inputs.bin_name }}
+      TARGET: ${{ matrix.target }}
     strategy:
       fail-fast: false
       matrix:
@@ -141,24 +143,17 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools musl-dev linux-libc-dev
       - name: Install Rust toolchain
-        env:
-          TARGET: ${{ matrix.target }}
         run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
       - name: Build standalone binary
         env:
-          TARGET: ${{ matrix.target }}
           CC_x86_64_unknown_linux_musl: musl-gcc
           CC_aarch64_unknown_linux_musl: musl-gcc
         run: cargo build --locked --release --bin "$BIN_NAME" --target "$TARGET"
       - name: Strip standalone binary (Linux only)
         if: runner.os == 'Linux'
-        env:
-          TARGET: ${{ matrix.target }}
         run: strip "target/$TARGET/release/$BIN_NAME"
       - name: Verify static musl linkage (Linux only)
         if: runner.os == 'Linux'
-        env:
-          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           dynamic_section="$(readelf -d "target/$TARGET/release/$BIN_NAME")"
@@ -168,16 +163,10 @@ jobs:
           fi
       - name: Verify macOS code signature
         if: runner.os == 'macOS'
-        env:
-          TARGET: ${{ matrix.target }}
         run: codesign --verify --strict "target/$TARGET/release/$BIN_NAME"
       - name: Smoke-test standalone binary
-        env:
-          TARGET: ${{ matrix.target }}
         run: ./target/"$TARGET"/release/"$BIN_NAME" --version
       - name: Package standalone archive
-        env:
-          TARGET: ${{ matrix.target }}
         run: |
           mkdir -p dist
           tar -C "target/$TARGET/release" -czf "dist/$BIN_NAME-$TARGET.tar.gz" "$BIN_NAME"
