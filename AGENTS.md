@@ -2,19 +2,7 @@
 
 ## Verification Scope
 
-Before committing changes to `CrabForge`, run the full local verification matrix:
-
-<!-- TODO: I feel like this is repeating the readme, is it ricr? -->
-```bash
-omnicoach code scripts/verify_template.py
-python3 scripts/verify_template.py --with-wheel --with-zizmor --with-deny
-```
-
-`--with-zizmor` falls back to `uvx zizmor` if `zizmor` is not installed locally; `--with-deny` requires `cargo-deny` on `PATH` and network access to fetch the RustSec advisory database. When changing a Renovate config, also run the validator that CI runs:
-
-```bash
-npx --yes --package renovate@45.4.0 -- renovate-config-validator --strict default.json .github/renovate.json template/.github/renovate.json
-```
+Before committing changes to `CrabForge`, run the local verification matrix in [README.md](README.md#verifying-crabforge-locally), and run the Renovate config validator in [.github/workflows/ci.yml](.github/workflows/ci.yml) when changing any Renovate config.
 
 ## Template Invariants
 
@@ -24,7 +12,7 @@ npx --yes --package renovate@45.4.0 -- renovate-config-validator --strict defaul
   - Never interpolate `${{ inputs.* }}` or `${{ matrix.* }}` directly inside `run:` shell blocks—always pass through `env:`.
   - Never use `secrets: inherit` in caller workflows.
   - Never enable shared Cargo caches (`Swatinem/rust-cache`, `sccache`) in `rust-release-artifacts.yml` or the template's `release.yml.jinja`.
-- **Keep reusable workflows side-effect free:** `rust-ci.yml` and `rust-release-artifacts.yml` only build, test, and upload artifacts under `contents: read`. Publishing jobs belong in the template's `release.yml.jinja`, which explains why. The publishing steps stay inline rather than in composite actions, because the template already delivers them through `copier update` and they are short; extract them only if they grow or projects need to customize them.
+- **Keep reusable workflows side-effect free:** `rust-ci.yml` and `rust-release-artifacts.yml` only build, test, and upload artifacts under `contents: read`. Publishing and attestation jobs belong in the template's `release.yml.jinja`, which explains why. The publishing steps stay inline rather than in composite actions, because the template already delivers them through `copier update` and they are short; extract them only if they grow or projects need to customize them.
 - **Preserve Apple Silicon Mach-O signatures:** Never add `strip = "symbols"` to `template/Cargo.toml.jinja` `[profile.release]`. Strip Linux binaries and Linux wheels explicitly in `rust-release-artifacts.yml`.
 - **Every `copier.yml` branch must be covered by `scripts/verify_template.py`:** Whenever adding a prompt or conditional path, add or extend a canonical variant in `VARIANTS` so CI exercises it.
 
