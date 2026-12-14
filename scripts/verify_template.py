@@ -20,6 +20,19 @@ from collections.abc import Iterable, Mapping, Sequence
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 COMMAND_TIMEOUT = datetime.timedelta(minutes=10)
+MATURIN_SPEC = "maturin>=1.15,<2.0"
+
+COMMON_EXPECTED_PRESENT: tuple[str, ...] = (
+    ".copier-answers.yml",
+    ".github/renovate.json",
+    ".github/zizmor.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    "deny.toml",
+    "rustfmt.toml",
+    "src/architecture.rs",
+    "tests/architecture_conformance.rs",
+)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -39,7 +52,6 @@ class Variant:
     answers: Mapping[str, str | bool]
     expected_present: Sequence[str]
     expected_absent: Sequence[str]
-    has_wheel: bool = False
 
 
 VARIANTS: tuple[Variant, ...] = (
@@ -53,30 +65,20 @@ VARIANTS: tuple[Variant, ...] = (
             "github_owner": "Kajiih",
             "github_repo": "demo-config-sync",
             "author_name": "Julian Paquerot",
-            "license": "MIT",
+            "license": "MIT OR Apache-2.0",
             "publish_crates_io": True,
             "publish_pypi": True,
         },
         expected_present=(
-            ".copier-answers.yml",
-            ".github/renovate.json",
-            ".github/zizmor.yml",
-            ".github/workflows/ci.yml",
-            ".github/workflows/release.yml",
-            "deny.toml",
             "pyproject.toml",
-            "rustfmt.toml",
             "crates/demo-config-sync-py/Cargo.toml",
             "crates/demo-config-sync-py/src/lib.rs",
-            "src/architecture.rs",
             "src/cli.rs",
             "src/bin/demo-config-sync.rs",
-            "tests/architecture_conformance.rs",
             "tests/wheel/conftest.py",
             "tests/wheel/test_wheel.py",
         ),
         expected_absent=("src/core.rs",),
-        has_wheel=True,
     ),
     Variant(
         name="cli-only",
@@ -92,15 +94,8 @@ VARIANTS: tuple[Variant, ...] = (
             "publish_crates_io": False,
         },
         expected_present=(
-            ".copier-answers.yml",
-            ".github/workflows/ci.yml",
-            ".github/workflows/release.yml",
-            "deny.toml",
-            "rustfmt.toml",
-            "src/architecture.rs",
             "src/cli.rs",
             "src/bin/demo-bin.rs",
-            "tests/architecture_conformance.rs",
         ),
         expected_absent=(
             "pyproject.toml",
@@ -118,19 +113,10 @@ VARIANTS: tuple[Variant, ...] = (
             "github_owner": "Kajiih",
             "github_repo": "demo-lib",
             "author_name": "Julian Paquerot",
-            "license": "MIT OR Apache-2.0",
+            "license": "MIT",
             "publish_crates_io": True,
         },
-        expected_present=(
-            ".copier-answers.yml",
-            ".github/workflows/ci.yml",
-            ".github/workflows/release.yml",
-            "deny.toml",
-            "rustfmt.toml",
-            "src/architecture.rs",
-            "src/core.rs",
-            "tests/architecture_conformance.rs",
-        ),
+        expected_present=("src/core.rs",),
         expected_absent=(
             "pyproject.toml",
             "crates",
@@ -153,7 +139,7 @@ def main() -> int:
     parser.add_argument(
         "--with-zizmor",
         action="store_true",
-        help="Run `zizmor --offline` on CrabForge and every rendered project.",
+        help="Run `zizmor --offline --strict-collection` on CrabForge and every rendered project.",
     )
     parser.add_argument(
         "--with-deny",
@@ -203,7 +189,16 @@ def _snapshot_template_repo(workspace_root: pathlib.Path) -> pathlib.Path:
         REPO_ROOT,
         tmpl_repo,
         ignore=shutil.ignore_patterns(
-            ".git", ".jj", "target", "dist", "__pycache__", ".venv", "scratch"
+            ".git",
+            ".jj",
+            "target",
+            "dist",
+            "__pycache__",
+            ".pytest_cache",
+            ".ruff_cache",
+            ".rumdl_cache",
+            ".venv",
+            "scratch",
         ),
     )
     _git(["init", "-b", "main"], cwd=tmpl_repo)
@@ -242,21 +237,46 @@ def _verify_variant(
                 f"[{variant.name}] Dual license missing MIT or Apache-2.0 text"
             )
 
+    _run(["cargo", "generate-lockfile"], cwd=dest)
     _run(["cargo", "fmt", "--check"], cwd=dest)
+    # Also verify standalone rustfmt picks up rustfmt.toml (Edition 2024 let-chains).
     _run(["rustfmt", "--check", "tests/architecture_conformance.rs"], cwd=dest)
     _run(
-        ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+        [
+            "cargo",
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ],
         cwd=dest,
     )
-    _run(["cargo", "test", "--workspace"], cwd=dest)
+    _run(["cargo", "test", "--workspace", "--locked"], cwd=dest)
     doc_env = {"RUSTDOCFLAGS": "-D warnings"}
-    _run(["cargo", "doc", "--workspace", "--no-deps"], cwd=dest, extra_env=doc_env)
     _run(
-        ["cargo", "doc", "--workspace", "--no-deps", "--document-private-items"],
+        ["cargo", "doc", "--workspace", "--no-deps", "--locked"],
+        cwd=dest,
+        extra_env=doc_env,
+    )
+    _run(
+        [
+            "cargo",
+            "doc",
+            "--workspace",
+            "--no-deps",
+            "--document-private-items",
+            "--locked",
+        ],
         cwd=dest,
         extra_env=doc_env,
     )
     _run([*_omnicoach_cmd(), "code"], cwd=dest)
+
+    if variant.answers["publish_crates_io"]:
+        _run(["cargo", "publish", "--dry-run", "--locked", "--allow-dirty"], cwd=dest)
 
     if options.with_deny:
         _run(["cargo", "deny", "--workspace", "--locked", "check"], cwd=dest)
@@ -264,7 +284,7 @@ def _verify_variant(
     if options.with_zizmor:
         _run([*_zizmor_cmd(), "."], cwd=dest)
 
-    if options.with_wheel and variant.has_wheel:
+    if options.with_wheel and variant.answers.get("python_wheel"):
         _verify_wheel_build(dest, str(variant.answers["package_name"]))
 
 
@@ -283,8 +303,8 @@ def _assert_setup_checklist(copy_output: str, variant: Variant) -> None:
 
 
 def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
-    """Assert expected paths, workflow refs, release jobs, and deny.toml structure per answers."""
-    for rel in variant.expected_present:
+    """Assert expected paths, workflow refs, release jobs, deny.toml, and pyproject metadata."""
+    for rel in (*COMMON_EXPECTED_PRESENT, *variant.expected_present):
         if not (dest / rel).exists():
             raise SystemExit(f"[{variant.name}] Missing expected path: {rel}")
     for rel in variant.expected_absent:
@@ -330,6 +350,26 @@ def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
             f"[{variant.name}] deny.toml [graph].targets presence should be {is_cli}"
         )
 
+    if variant.answers.get("python_wheel"):
+        _assert_pyproject_classifiers(dest, variant)
+
+
+def _assert_pyproject_classifiers(dest: pathlib.Path, variant: Variant) -> None:
+    pyproject = tomllib.loads((dest / "pyproject.toml").read_text(encoding="utf-8"))
+    classifiers = set(pyproject.get("project", {}).get("classifiers", []))
+    license_id = str(variant.answers["license"])
+    expected_classifiers = {
+        "License :: OSI Approved :: MIT License": license_id
+        in {"MIT", "MIT OR Apache-2.0"},
+        "License :: OSI Approved :: Apache Software License": license_id
+        in {"Apache-2.0", "MIT OR Apache-2.0"},
+    }
+    for classifier, expected in expected_classifiers.items():
+        if (classifier in classifiers) != expected:
+            raise SystemExit(
+                f"[{variant.name}] pyproject.toml classifier `{classifier}` presence should be {expected}"
+            )
+
 
 def _assert_clean_newlines(text: str, label: str) -> None:
     if text.startswith("\n") or not text.endswith("\n") or text.endswith("\n\n"):
@@ -342,7 +382,7 @@ def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:
         [
             "uvx",
             "--from",
-            "maturin>=1.15,<2.0",
+            MATURIN_SPEC,
             "maturin",
             "build",
             "--release",
@@ -356,7 +396,7 @@ def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:
         [
             "uvx",
             "--from",
-            "maturin>=1.15,<2.0",
+            MATURIN_SPEC,
             "maturin",
             "sdist",
             "--out",
@@ -400,14 +440,16 @@ def _verify_copier_update(
     project.mkdir()
     _git(["init", "-b", "main"], cwd=project)
 
-    _copier_copy(VARIANTS[1].answers, src=tmpl_repo, dest=project)
+    update_variant = _variant("cli-only")
+    _copier_copy(update_variant.answers, src=tmpl_repo, dest=project)
 
     readme_sentinel = "Custom project documentation owned by user.\n"
     (project / "README.md").write_text(readme_sentinel, encoding="utf-8")
     cli_path = project / "src" / "cli.rs"
     cli_custom = cli_path.read_text(encoding="utf-8") + "\n// Custom user code marker\n"
     cli_path.write_text(cli_custom, encoding="utf-8")
-    bin_path = project / "src" / "bin" / "demo-bin.rs"
+    bin_rel = f"src/bin/{update_variant.answers['package_name']}.rs"
+    bin_path = project / bin_rel
     bin_custom = bin_path.read_text(encoding="utf-8") + "\n// Custom bin marker\n"
     bin_path.write_text(bin_custom, encoding="utf-8")
     deny_path = project / "deny.toml"
@@ -465,7 +507,7 @@ def _verify_copier_update(
     if cli_path.read_text(encoding="utf-8") != cli_custom:
         raise SystemExit("copier update overwrote user-owned src/cli.rs")
     if bin_path.read_text(encoding="utf-8") != bin_custom:
-        raise SystemExit("copier update overwrote user-owned src/bin/demo-bin.rs")
+        raise SystemExit(f"copier update overwrote user-owned {bin_rel}")
     if "@v0.2.0" not in (project / ".github" / "workflows" / "ci.yml").read_text(
         encoding="utf-8"
     ):
@@ -487,7 +529,10 @@ def _verify_untagged_ref(
 
     project = workspace_root / "untagged-target"
     _copier_copy(
-        VARIANTS[2].answers, src=tmpl_repo, dest=project, extra_args=("--vcs-ref=HEAD",)
+        _variant("library").answers,
+        src=tmpl_repo,
+        dest=project,
+        extra_args=("--vcs-ref=HEAD",),
     )
     ci_text = (project / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     if "rust-ci.yml@main\n" not in ci_text:
@@ -500,7 +545,8 @@ def _verify_rejected_answers(
     *, tmpl_repo: pathlib.Path, workspace_root: pathlib.Path
 ) -> None:
     """Verify `copier.yml` rejects wheel and PyPI answers the project type cannot use."""
-    _, cli_only, library = VARIANTS
+    cli_only = _variant("cli-only")
+    library = _variant("library")
     invalid_answers = {
         "library-with-wheel": {**library.answers, "python_wheel": True},
         "pypi-without-wheel": {**cli_only.answers, "publish_pypi": True},
@@ -508,6 +554,13 @@ def _verify_rejected_answers(
     for name, answers in invalid_answers.items():
         dest = workspace_root / f"rejected-{name}"
         _copier_copy(answers, src=tmpl_repo, dest=dest, expect_failure=True)
+
+
+def _variant(name: str) -> Variant:
+    for variant in VARIANTS:
+        if variant.name == name:
+            return variant
+    raise KeyError(f"Unknown template variant: {name}")
 
 
 def _copier_copy(
@@ -579,6 +632,7 @@ def _run(
         SystemExit: The command did not exit as expected.
     """
     env = os.environ.copy()
+    env.setdefault("CARGO_NET_RETRY", "10")
     if extra_env:
         env.update(extra_env)
     print(f"  $ {' '.join(cmd)}", flush=True)
