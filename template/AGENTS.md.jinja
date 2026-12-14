@@ -7,26 +7,47 @@ Run the narrowest verification checks covering your changes, and run the full ga
 - `cargo fmt --check`
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - `cargo test --workspace --locked`
-- `RUSTDOCFLAGS=-D warnings cargo doc --workspace --no-deps --locked`
-- `RUSTDOCFLAGS=-D warnings cargo doc --workspace --no-deps --document-private-items --locked`
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --locked`
 - `omnicoach code`
 - `cargo deny --workspace --locked check`
+- `zizmor --offline --strict-collection .` *(when editing `.github/workflows/`)*
 {% if publish_crates_io %}
-- `cargo publish --dry-run --locked`
+- `cargo publish --dry-run --locked --allow-dirty`
 {% endif %}
 {% if python_wheel %}
-- `uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel --wheel-dir <wheels> --sdist-dir <sdist> --reference-binary target/release/{{ package_name }} --python 3.10 --python 3.14`
+
+When touching CLI or Python packaging, also build and verify the wheel and sdist:
+
+```bash
+cargo build --locked --release --bin {{ package_name }}
+uvx --from 'maturin>=1.15,<2.0' maturin build --release --locked --out dist/wheels
+uvx --from 'maturin>=1.15,<2.0' maturin sdist --out dist/sdist
+uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel \
+  --wheel-dir dist/wheels --sdist-dir dist/sdist \
+  --reference-binary target/release/{{ package_name }} --python 3.10 --python 3.14
+```
 {% endif %}
 
 ## Architecture & Component Boundaries
 
-`{{ package_name }}` enforces compile-time acyclicity across the declared component catalog in `src/architecture.rs` and verifies root declarations and top-level module parity{% if project_type == 'cli' %}, the `#[doc(hidden)]`-only `src/lib.rs` surface (`architecture`, `cli`, and `architecture_component!`){% endif %}{% if python_wheel %}, and the `crates/{{ package_name }}-py` -> `{{ crate_name }}::cli` boundary{% endif %} in `tests/architecture_conformance.rs`. Intra-crate component edges and `owns_external` crate ownership document the structural contract checked during review via `omnicoach graph`.
+{% if project_type == 'cli' and python_wheel %}
+`{{ package_name }}` enforces compile-time acyclicity across the declared component catalog in `src/architecture.rs`. `tests/architecture_conformance.rs` verifies root declarations, top-level module parity, the `#[doc(hidden)]`-only `src/lib.rs` surface (`architecture`, `cli`, and `architecture_component!`), and the `crates/{{ package_name }}-py` -> `{{ crate_name }}::cli` boundary. Intra-crate component edges and `owns_external` crate ownership document the structural contract checked during review via `omnicoach graph`.
+{% elif project_type == 'cli' %}
+`{{ package_name }}` enforces compile-time acyclicity across the declared component catalog in `src/architecture.rs`. `tests/architecture_conformance.rs` verifies root declarations, top-level module parity, and the `#[doc(hidden)]`-only `src/lib.rs` surface (`architecture`, `cli`, and `architecture_component!`). Intra-crate component edges and `owns_external` crate ownership document the structural contract checked during review via `omnicoach graph`.
+{% else %}
+`{{ package_name }}` enforces compile-time acyclicity across the declared component catalog in `src/architecture.rs`. `tests/architecture_conformance.rs` verifies root declarations, top-level module parity, and `#[doc(hidden)]` on `architecture` and `architecture_component!` in `src/lib.rs`. Intra-crate component edges and `owns_external` crate ownership document the structural contract checked during review via `omnicoach graph`.
+{% endif %}
 
 When adding a new top-level module under `src/`:
 
 1. Declare the component in topological order inside `define_architecture!` in `src/architecture.rs` (including its `owns_external` dependencies).
 2. Add `architecture_component!(<Variant>);` at the top of `src/<module>.rs`.
+{% if project_type == 'cli' %}
+3. Keep domain modules `pub(crate)` (the crate root only exposes `#[doc(hidden)]` `architecture` and `cli`).
+{% else %}
 3. Keep domain modules `pub(crate)` unless intentionally exposed on the public crate surface.
+{% endif %}
 
 ## Packaging & Security Invariants
 

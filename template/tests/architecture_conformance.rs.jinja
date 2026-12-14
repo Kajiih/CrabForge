@@ -47,7 +47,7 @@ fn crate_public_surface_exposes_only_doc_hidden_cli_and_architecture() {
     assert_eq!(
         surface.unhidden_exports,
         Vec::<String>::new(),
-        "CLI crates must mark all crate-root exports in src/lib.rs with `#[doc(hidden)]` (Copier skips existing src/lib.rs on update)"
+        "CLI crates must mark all crate-root exports in src/lib.rs with `#[doc(hidden)]`"
     );
 }
 {% else %}

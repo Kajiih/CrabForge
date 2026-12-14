@@ -99,8 +99,13 @@ workspace = true
 {% if project_type == 'cli' %}
 
 [profile.release]
+{% if python_wheel %}
 # Preserve Mach-O linker ad-hoc LC_CODE_SIGNATURE on Apple Silicon binaries and cdylib wheels;
 # Linux standalone binaries (`strip`) and Linux manylinux_2_28 wheels (`maturin --strip`) strip
 # symbols explicitly in CrabForge's reusable `rust-release-artifacts.yml`.
+{% else %}
+# Preserve Mach-O linker ad-hoc LC_CODE_SIGNATURE on Apple Silicon binaries; Linux standalone
+# binaries strip symbols explicitly in CrabForge's reusable `rust-release-artifacts.yml`.
+{% endif %}
 lto = "fat"
 {% endif %}

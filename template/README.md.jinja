@@ -6,22 +6,13 @@
 
 ```bash
 cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-RUSTDOCFLAGS=-D warnings cargo doc --workspace --no-deps
-RUSTDOCFLAGS=-D warnings cargo doc --workspace --no-deps --document-private-items
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --locked
 ```
-{% if python_wheel %}
 
-### Building and Verifying the Python Wheel
-
-```bash
-cargo build --locked --release --bin {{ package_name }}
-uvx --from 'maturin>=1.15,<2.0' maturin build --release --locked --out dist/wheels
-uv run --no-project --with 'pytest>=8.3,<10' pytest -q -p no:cacheprovider tests/wheel \
-  --wheel-dir dist/wheels --reference-binary target/release/{{ package_name }}
-```
-{% endif %}
+See [AGENTS.md](AGENTS.md#verification-scope) for the full CI verification gate{% if python_wheel %} (including Python wheel and sdist builds){% endif %}.
 
 ## License
 

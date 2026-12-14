@@ -1,9 +1,8 @@
 //! Architectural component catalog and Directed Acyclic Graph (DAG) contract.
 //!
 //! Defines [`ArchitectureComponent`] and compile-time topological acyclicity assertions across
-//! the declared catalog. `tests/architecture_conformance.rs` verifies root declarations and
-//! top-level module parity{% if project_type == 'cli' %}, the `#[doc(hidden)]`-only `pub` surface of `src/lib.rs`,{% endif %}{% if python_wheel %} and the
-//! `crates/{{ package_name }}-py` -> `{{ crate_name }}::cli` boundary,{% endif %} while intra-crate component edges and
+//! the declared catalog. `tests/architecture_conformance.rs` enforces root-declaration,
+//! module-parity, and `src/lib.rs` visibility invariants, while intra-crate component edges and
 //! external crate ownership document the structural contract checked via `omnicoach graph`.
 
 architecture_component!(Architecture);
