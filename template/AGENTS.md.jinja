@@ -56,7 +56,7 @@ When adding a new top-level module under `src/`:
 {% endif %}
 - **Release tags match the crate version:** Bump `[workspace.package] version` in `Cargo.toml` before pushing a `v<version>` tag; the release workflow refuses to publish a tag that disagrees with it.
 {% if project_type == 'cli' %}
-- **Release license files:** By default, release artifacts bundle `LICENSE`. When adding or renaming license or notice files (for example `THIRD_PARTY_NOTICES`), list them in `Cargo.toml` (`include`) and `.github/workflows/release.yml` (`with.license_files`, newline-separated relative paths without a leading `/`).
+- **Release license files:** By default, release artifacts bundle `LICENSE`. When adding or renaming license or notice files (for example `THIRD_PARTY_NOTICES`), list them in `Cargo.toml` (`include`){% if python_wheel %},{% else %} and{% endif %} `.github/workflows/release.yml` (`with.license_files`, newline-separated relative paths without a leading `/`){% if python_wheel %}, and `pyproject.toml` (`license-files` without a leading `/`, plus `license` if the SPDX expression changes){% endif %}.
 - **EPIPE-safe output:** Write CLI output via unlocked `io::stdout()` / `io::stderr()` handles and treat `io::ErrorKind::BrokenPipe` as exit code `0`.
 {% endif %}
 

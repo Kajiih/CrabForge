@@ -351,24 +351,41 @@ def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
         )
 
     if variant.answers.get("python_wheel"):
-        _assert_pyproject_classifiers(dest, variant)
+        _assert_pyproject_license(dest, variant)
 
 
-def _assert_pyproject_classifiers(dest: pathlib.Path, variant: Variant) -> None:
+def _assert_pyproject_license(dest: pathlib.Path, variant: Variant) -> None:
+    """Assert the rendered `pyproject.toml` uses static PEP 639 license metadata."""
     pyproject = tomllib.loads((dest / "pyproject.toml").read_text(encoding="utf-8"))
-    classifiers = set(pyproject.get("project", {}).get("classifiers", []))
-    license_id = str(variant.answers["license"])
-    expected_classifiers = {
-        "License :: OSI Approved :: MIT License": license_id
-        in {"MIT", "MIT OR Apache-2.0"},
-        "License :: OSI Approved :: Apache Software License": license_id
-        in {"Apache-2.0", "MIT OR Apache-2.0"},
-    }
-    for classifier, expected in expected_classifiers.items():
-        if (classifier in classifiers) != expected:
-            raise SystemExit(
-                f"[{variant.name}] pyproject.toml classifier `{classifier}` presence should be {expected}"
-            )
+    project = pyproject.get("project", {})
+    expected_license = str(variant.answers["license"])
+    if project.get("license") != expected_license:
+        raise SystemExit(
+            f"[{variant.name}] pyproject.toml license must be {expected_license!r}"
+        )
+    if project.get("license-files") != ["LICENSE"]:
+        raise SystemExit(
+            f"[{variant.name}] pyproject.toml license-files must be ['LICENSE']"
+        )
+    if "license" in project.get("dynamic", []):
+        raise SystemExit(
+            f"[{variant.name}] pyproject.toml must not list 'license' as dynamic"
+        )
+    if any(
+        classifier.startswith("License ::")
+        for classifier in project.get("classifiers", [])
+    ):
+        raise SystemExit(
+            f"[{variant.name}] pyproject.toml must not emit legacy License :: classifiers"
+        )
+    include = pyproject.get("tool", {}).get("maturin", {}).get("include", [])
+    if any(
+        (entry.get("path") if isinstance(entry, dict) else entry) == "LICENSE"
+        for entry in include
+    ):
+        raise SystemExit(
+            f"[{variant.name}] pyproject.toml tool.maturin.include must not duplicate LICENSE"
+        )
 
 
 def _assert_clean_newlines(text: str, label: str) -> None:

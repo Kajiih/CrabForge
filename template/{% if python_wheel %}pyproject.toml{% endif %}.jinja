@@ -1,23 +1,20 @@
 [project]
 name = "{{ package_name }}"
 requires-python = ">=3.10"
+# Keep static: maturin maps `dynamic = ["license"]` to legacy `License:` instead of PEP 639 `License-Expression:`.
+license = "{{ license }}"
+license-files = ["LICENSE"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
-{% if license in ['MIT', 'MIT OR Apache-2.0'] %}
-    "License :: OSI Approved :: MIT License",
-{% endif %}
-{% if license in ['Apache-2.0', 'MIT OR Apache-2.0'] %}
-    "License :: OSI Approved :: Apache Software License",
-{% endif %}
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Rust",
 ]
-dynamic = ["description", "keywords", "license", "readme", "urls", "version"]
+dynamic = ["description", "keywords", "readme", "urls", "version"]
 
 [project.scripts]
 {{ package_name }} = "{{ crate_name }}._cli:main"
@@ -30,7 +27,6 @@ build-backend = "maturin"
 bindings = "pyo3"
 include = [
     { path = "Cargo.lock", format = "sdist" },
-    { path = "LICENSE", format = "sdist" },
     { path = "README.md", format = "sdist" },
     { path = "clippy.toml", format = "sdist" },
 ]
