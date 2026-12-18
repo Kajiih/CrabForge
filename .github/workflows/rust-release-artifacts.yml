@@ -17,6 +17,11 @@ on:
         required: false
         type: boolean
         default: false
+      license_files:
+        description: "Newline-separated license or notice files (relative to repo root, no leading `/`) to bundle beside the binary."
+        required: false
+        type: string
+        default: "LICENSE"
 
 permissions: {}
 
@@ -167,9 +172,23 @@ jobs:
       - name: Smoke-test standalone binary
         run: ./target/"$TARGET"/release/"$BIN_NAME" --version
       - name: Package standalone archive
+        shell: bash
+        env:
+          LICENSE_FILES: ${{ inputs.license_files }}
         run: |
+          set -euo pipefail
+          files=()
+          while IFS= read -r line; do
+            if [[ -n "$line" ]]; then files+=("$line"); fi
+          done <<< "$LICENSE_FILES"
+          if (( ${#files[@]} == 0 )); then
+            echo "rust-release-artifacts.yml: 'license_files' must list at least one file" >&2
+            exit 1
+          fi
           mkdir -p dist
-          tar -C "target/$TARGET/release" -czf "dist/$BIN_NAME-$TARGET.tar.gz" "$BIN_NAME"
+          archive="$PWD/dist/$BIN_NAME-$TARGET.tar.gz"
+          COPYFILE_DISABLE=1 tar -czf "$archive" -C "target/$TARGET/release" "$BIN_NAME" -C "$PWD" "${files[@]}"
+          tar -tzf "$archive"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries-${{ matrix.target }}
