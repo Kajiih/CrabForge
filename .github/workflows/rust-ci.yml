@@ -28,6 +28,11 @@ on:
         required: false
         type: boolean
         default: true
+      check_omnicoach_arch:
+        description: "Run uvx omnicoach arch in lint (requires src/architecture.rs or [architecture] in .omnicoach.toml)."
+        required: false
+        type: boolean
+        default: true
       check_deny:
         description: "Run cargo deny --workspace --locked check (requires a deny.toml config)."
         required: false
@@ -80,6 +85,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      OMNICOACH_SPEC: "omnicoach>=0.10,<0.11"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,7 +101,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install uv
-        if: inputs.check_omnicoach
+        if: inputs.check_omnicoach || inputs.check_omnicoach_arch
         uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: uv
@@ -110,7 +117,10 @@ jobs:
       - run: cargo doc --workspace --no-deps --document-private-items --locked
       - name: Run omnicoach code check
         if: inputs.check_omnicoach
-        run: uvx omnicoach code
+        run: uvx --from "$OMNICOACH_SPEC" omnicoach code
+      - name: Run omnicoach arch check
+        if: inputs.check_omnicoach_arch
+        run: uvx --from "$OMNICOACH_SPEC" omnicoach arch
       - name: Dry-run cargo publish
         if: inputs.check_publish
         run: cargo publish --dry-run --locked

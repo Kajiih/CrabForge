@@ -21,6 +21,7 @@ from collections.abc import Iterable, Mapping, Sequence
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 COMMAND_TIMEOUT = datetime.timedelta(minutes=10)
 MATURIN_SPEC = "maturin>=1.15,<2.0"
+OMNICOACH_SPEC = "omnicoach>=0.10,<0.11"
 
 COMMON_EXPECTED_PRESENT: tuple[str, ...] = (
     ".copier-answers.yml",
@@ -274,6 +275,7 @@ def _verify_variant(
         extra_env=doc_env,
     )
     _run([*_omnicoach_cmd(), "code"], cwd=dest)
+    _run([*_omnicoach_cmd(), "arch"], cwd=dest)
 
     if variant.answers["publish_crates_io"]:
         _run(["cargo", "publish", "--dry-run", "--locked", "--allow-dirty"], cwd=dest)
@@ -329,6 +331,15 @@ def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
             raise SystemExit(
                 f"[{variant.name}] {workflow} has unexpected CrabForge refs: {refs}"
             )
+
+    ci_lines = {line.strip() for line in ci_text.splitlines()}
+    for gate in (
+        "check_omnicoach: true",
+        "check_omnicoach_arch: true",
+        "check_deny: true",
+    ):
+        if gate not in ci_lines:
+            raise SystemExit(f"[{variant.name}] ci.yml missing `{gate}`")
 
     release_jobs = {
         "attest-release:": is_cli,
@@ -619,7 +630,7 @@ def _copier_cmd() -> Sequence[str]:
 def _omnicoach_cmd() -> Sequence[str]:
     if shutil.which("omnicoach"):
         return ("omnicoach",)
-    return ("uvx", "omnicoach")
+    return ("uvx", "--from", OMNICOACH_SPEC, "omnicoach")
 
 
 def _zizmor_cmd() -> Sequence[str]:
