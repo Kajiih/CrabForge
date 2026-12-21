@@ -32,7 +32,6 @@ COMMON_EXPECTED_PRESENT: tuple[str, ...] = (
     "deny.toml",
     "rustfmt.toml",
     "src/architecture.rs",
-    "tests/architecture_conformance.rs",
 )
 
 
@@ -76,6 +75,7 @@ VARIANTS: tuple[Variant, ...] = (
             "crates/demo-config-sync-py/src/lib.rs",
             "src/cli.rs",
             "src/bin/demo-config-sync.rs",
+            "tests/architecture_conformance.rs",
             "tests/wheel/conftest.py",
             "tests/wheel/test_wheel.py",
         ),
@@ -97,6 +97,7 @@ VARIANTS: tuple[Variant, ...] = (
         expected_present=(
             "src/cli.rs",
             "src/bin/demo-bin.rs",
+            "tests/architecture_conformance.rs",
         ),
         expected_absent=(
             "pyproject.toml",
@@ -121,7 +122,7 @@ VARIANTS: tuple[Variant, ...] = (
         expected_absent=(
             "pyproject.toml",
             "crates",
-            "tests/wheel",
+            "tests",
             "src/cli.rs",
             "src/bin",
         ),
@@ -240,8 +241,9 @@ def _verify_variant(
 
     _run(["cargo", "generate-lockfile"], cwd=dest)
     _run(["cargo", "fmt", "--check"], cwd=dest)
-    # Also verify standalone rustfmt picks up rustfmt.toml (Edition 2024 let-chains).
-    _run(["rustfmt", "--check", "tests/architecture_conformance.rs"], cwd=dest)
+    # Also verify standalone rustfmt picks up rustfmt.toml (Edition 2024 let-chains in python_wheel conformance tests).
+    if variant.answers.get("python_wheel"):
+        _run(["rustfmt", "--check", "tests/architecture_conformance.rs"], cwd=dest)
     _run(
         [
             "cargo",
@@ -340,6 +342,10 @@ def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
     ):
         if gate not in ci_lines:
             raise SystemExit(f"[{variant.name}] ci.yml missing `{gate}`")
+
+    rustfmt_config = tomllib.loads((dest / "rustfmt.toml").read_text(encoding="utf-8"))
+    if rustfmt_config != {"edition": "2024"}:
+        raise SystemExit(f'[{variant.name}] rustfmt.toml must declare edition = "2024"')
 
     release_jobs = {
         "attest-release:": is_cli,
@@ -471,15 +477,25 @@ def _verify_copier_update(
     update_variant = _variant("cli-only")
     _copier_copy(update_variant.answers, src=tmpl_repo, dest=project)
 
-    readme_sentinel = "Custom project documentation owned by user.\n"
-    (project / "README.md").write_text(readme_sentinel, encoding="utf-8")
-    cli_path = project / "src" / "cli.rs"
-    cli_custom = cli_path.read_text(encoding="utf-8") + "\n// Custom user code marker\n"
-    cli_path.write_text(cli_custom, encoding="utf-8")
-    bin_rel = f"src/bin/{update_variant.answers['package_name']}.rs"
-    bin_path = project / bin_rel
-    bin_custom = bin_path.read_text(encoding="utf-8") + "\n// Custom bin marker\n"
-    bin_path.write_text(bin_custom, encoding="utf-8")
+    package_name = str(update_variant.answers["package_name"])
+    user_owned_templates = {
+        "README.md": "template/README.md.jinja",
+        "src/architecture.rs": "template/src/architecture.rs.jinja",
+        "src/lib.rs": "template/src/lib.rs.jinja",
+        "src/cli.rs": "template/src/{% if project_type == 'cli' %}cli.rs{% endif %}.jinja",
+        f"src/bin/{package_name}.rs": (
+            "template/src/{% if project_type == 'cli' %}bin{% endif %}/{{ package_name }}.rs.jinja"
+        ),
+    }
+    user_owned_contents: dict[str, str] = {}
+    for project_rel in user_owned_templates:
+        target_path = project / project_rel
+        custom_text = (
+            target_path.read_text(encoding="utf-8")
+            + f"\n// Custom marker for {project_rel}\n"
+        )
+        target_path.write_text(custom_text, encoding="utf-8")
+        user_owned_contents[project_rel] = custom_text
     deny_path = project / "deny.toml"
     deny_ignore_entry = (
         'ignore = [{ id = "RUSTSEC-0000-0000", reason = "downstream test exception" }]'
@@ -508,6 +524,12 @@ def _verify_copier_update(
         deny_tmpl.read_text(encoding="utf-8") + "# Updated in v0.2.0\n",
         encoding="utf-8",
     )
+    for template_rel in user_owned_templates.values():
+        skipped_template = tmpl_repo / template_rel
+        skipped_template.write_text(
+            skipped_template.read_text(encoding="utf-8") + "\n// Updated in v0.2.0\n",
+            encoding="utf-8",
+        )
     _git(["add", "."], cwd=tmpl_repo)
     _git(["commit", "-m", "v0.2.0"], cwd=tmpl_repo)
     _git(["tag", "v0.2.0"], cwd=tmpl_repo)
@@ -530,12 +552,9 @@ def _verify_copier_update(
         for entry in merged_ignores
     ):
         raise SystemExit("copier update dropped downstream deny.toml advisory ignore")
-    if (project / "README.md").read_text(encoding="utf-8") != readme_sentinel:
-        raise SystemExit("copier update overwrote user-owned README.md")
-    if cli_path.read_text(encoding="utf-8") != cli_custom:
-        raise SystemExit("copier update overwrote user-owned src/cli.rs")
-    if bin_path.read_text(encoding="utf-8") != bin_custom:
-        raise SystemExit(f"copier update overwrote user-owned {bin_rel}")
+    for project_rel, expected_content in user_owned_contents.items():
+        if (project / project_rel).read_text(encoding="utf-8") != expected_content:
+            raise SystemExit(f"copier update overwrote user-owned {project_rel}")
     if "@v0.2.0" not in (project / ".github" / "workflows" / "ci.yml").read_text(
         encoding="utf-8"
     ):

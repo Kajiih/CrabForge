@@ -38,7 +38,7 @@ package_name:
       'move', 'mut', 'pub', 'ref', 'return', 'self', 'static', 'struct', 'super', 'trait', 'true',
       'try', 'type', 'unsafe', 'use', 'where', 'while', 'abstract', 'become', 'box', 'do', 'final',
       'macro', 'override', 'priv', 'typeof', 'unsized', 'virtual', 'yield',
-      'std', 'core', 'alloc', 'test', 'proc_macro', 'clap', 'strum', 'pyo3'
+      'std', 'core', 'alloc', 'test', 'proc_macro', 'clap', 'omnicoach_arch', 'pyo3'
     ] -%}
     {%- if not package_name | regex_search('^[a-z][a-z0-9]*([-_][a-z0-9]+)*\\Z') -%}
     Must be a lowercase Cargo package name (letters, digits, single hyphens or underscores).

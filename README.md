@@ -5,8 +5,8 @@ Rust project template, reusable GitHub Actions workflows, and Renovate preset fo
 CrabForge separates boilerplate into three update layers so downstream repositories stay minimal and drift-free:
 
 - **Referenced (zero drift):** [`.github/workflows/rust-ci.yml`](.github/workflows/rust-ci.yml), [`.github/workflows/rust-release-artifacts.yml`](.github/workflows/rust-release-artifacts.yml), and [`default.json`](default.json) (Renovate preset). Both reusable workflows only build, test, and upload artifacts. Downstream repos hold a thin `ci.yml` caller, a `release.yml` that calls the artifact build (for CLIs) and runs the publishing and attestation jobs, and a minimal Renovate config.
-- **Synced via Copier 3-way merge:** Strict `[workspace.lints]` and CLI `[profile.release]` in `Cargo.toml`, `clippy.toml`, `rustfmt.toml`, `deny.toml`, `.github/zizmor.yml`, `LICENSE`, `tests/architecture_conformance.rs`, `AGENTS.md`, `.gitignore`, and optional PyO3/maturin wheel packaging (`crates/<name>-py`, `pyproject.toml`, `tests/wheel`).
-- **Scaffolded once (`_skip_if_exists`):** `src/architecture.rs` (compile-time acyclic component DAG), `src/lib.rs`, `src/cli.rs` or `src/core.rs`, `src/bin/<name>.rs`, and `README.md`.
+- **Synced via Copier 3-way merge:** Strict `[workspace.lints]` and CLI `[profile.release]` in `Cargo.toml`, `clippy.toml`, `rustfmt.toml`, `deny.toml`, `.github/zizmor.yml`, `LICENSE`, CLI `tests/architecture_conformance.rs`, `AGENTS.md`, `.gitignore`, and optional PyO3/maturin wheel packaging (`crates/<name>-py`, `pyproject.toml`, `tests/wheel`).
+- **Scaffolded once (`_skip_if_exists`):** `src/architecture.rs` (compile-time acyclic component DAG via `omnicoach-arch`), `src/lib.rs`, `src/cli.rs` or `src/core.rs`, `src/bin/<name>.rs`, and `README.md`.
 
 ## Day-0: Create a New Rust Project
 
@@ -20,7 +20,7 @@ cargo generate-lockfile
 Every generated repository includes:
 
 - **Edition 2024 + Resolver 3** with strict `[workspace.lints]` (`clippy::pedantic`, `nursery`, `cargo`, `unwrap_used`/`expect_used`/`panic` denied outside tests, `missing_docs`, `unsafe_code = "deny"`).
-- **Mandatory compile-time Architecture DAG** (`src/architecture.rs` + `tests/architecture_conformance.rs`) verifying topological acyclicity, top-level module parity, narrowed public surface, and (for Python wheels) `crates/<name>-py` isolation.
+- **Mandatory Architecture DAG (`omnicoach-arch` + `omnicoach arch`)** (`src/architecture.rs`, enforced fail-closed in `rust-ci.yml`) verifying compile-time topological acyclicity, module coverage, cross-component edges, and `owns_external` crate ownership, plus CLI packaging-surface and `crates/<name>-py` boundary checks in `tests/architecture_conformance.rs`.
 - **Optional `cp310-abi3` Python wheel packaging** (enabled by default for CLIs, skipped for libraries) with `maturin`, Apple Silicon Mach-O `LC_CODE_SIGNATURE` preservation, and `pytest tests/wheel` verification across Python `3.10` and `3.14`.
 - **`zizmor`-audited CI & Release callers** with `cargo-deny` dependency auditing (`deny.toml`), targeting 3-platform standalone binaries (`x86_64`/`aarch64` static `musl` and Apple Silicon `aarch64` macOS), optional PyO3 wheels (Linux `x86_64`/`aarch64` `manylinux_2_28` and Apple Silicon macOS), SLSA v1.0 release artifact attestations on public CLI repositories (`gh attestation verify <artifact> --repo <owner>/<repo>`), and optional OIDC trusted publishing to PyPI and crates.io.
 
