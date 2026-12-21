@@ -84,6 +84,16 @@
       ],
       "minimumReleaseAge": null,
       "groupName": null
+    },
+    {
+      "description": "Track first-party omnicoach-arch updates without the third-party cooldown.",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchPackageNames": [
+        "omnicoach-arch"
+      ],
+      "minimumReleaseAge": null
     }
   ]
 }
