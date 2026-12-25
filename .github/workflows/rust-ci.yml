@@ -87,6 +87,7 @@ jobs:
       contents: read
     env:
       OMNICOACH_SPEC: "omnicoach>=0.10,<0.11"
+      RUFF_SPEC: "ruff>=0.17,<0.18"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,7 +102,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install uv
-        if: inputs.check_omnicoach || inputs.check_omnicoach_arch
+        if: inputs.check_omnicoach || inputs.check_omnicoach_arch || inputs.python_wheel
         uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: uv
@@ -121,6 +122,12 @@ jobs:
       - name: Run omnicoach arch check
         if: inputs.check_omnicoach_arch
         run: uvx --from "$OMNICOACH_SPEC" omnicoach arch
+      - name: Run ruff check
+        if: inputs.python_wheel
+        run: uvx --from "$RUFF_SPEC" ruff check .
+      - name: Run ruff format check
+        if: inputs.python_wheel
+        run: uvx --from "$RUFF_SPEC" ruff format --check .
       - name: Dry-run cargo publish
         if: inputs.check_publish
         run: cargo publish --dry-run --locked

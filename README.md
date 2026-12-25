@@ -21,7 +21,7 @@ Every generated repository includes:
 
 - **Edition 2024 + Resolver 3** with strict `[workspace.lints]` (`clippy::pedantic`, `nursery`, `cargo`, `unwrap_used`/`expect_used`/`panic` denied outside tests, `missing_docs`, `unsafe_code = "deny"`).
 - **Mandatory Architecture DAG (`omnicoach-arch` + `omnicoach arch`)** (`src/architecture.rs`, enforced fail-closed in `rust-ci.yml`) verifying compile-time topological acyclicity, module coverage, cross-component edges, and `owns_external` crate ownership, plus CLI packaging-surface and `crates/<name>-py` boundary checks in `tests/architecture_conformance.rs`.
-- **Optional `cp310-abi3` Python wheel packaging** (enabled by default for CLIs, skipped for libraries) with `maturin`, Apple Silicon Mach-O `LC_CODE_SIGNATURE` preservation, and `pytest tests/wheel` verification across Python `3.10` and `3.14`.
+- **Optional `cp310-abi3` Python wheel packaging** (enabled by default for CLIs, skipped for libraries) with `maturin`, `ruff` linting and formatting, Apple Silicon Mach-O `LC_CODE_SIGNATURE` preservation, and `pytest tests/wheel` verification across Python `3.10` and `3.14`.
 - **`zizmor`-audited CI & Release callers** with `cargo-deny` dependency auditing (`deny.toml`), targeting 3-platform standalone binaries (`x86_64`/`aarch64` static `musl` and Apple Silicon `aarch64` macOS), optional PyO3 wheels (Linux `x86_64`/`aarch64` `manylinux_2_28` and Apple Silicon macOS), SLSA v1.0 release artifact attestations on public CLI repositories (`gh attestation verify <artifact> --repo <owner>/<repo>`), and optional OIDC trusted publishing to PyPI and crates.io.
 
 ### Publishing Setup

@@ -22,6 +22,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 COMMAND_TIMEOUT = datetime.timedelta(minutes=10)
 MATURIN_SPEC = "maturin>=1.15,<2.0"
 OMNICOACH_SPEC = "omnicoach>=0.10,<0.11"
+RUFF_SPEC = "ruff>=0.17,<0.18"
 
 COMMON_EXPECTED_PRESENT: tuple[str, ...] = (
     ".copier-answers.yml",
@@ -278,6 +279,9 @@ def _verify_variant(
     )
     _run([*_omnicoach_cmd(), "code"], cwd=dest)
     _run([*_omnicoach_cmd(), "arch"], cwd=dest)
+    if variant.answers.get("python_wheel"):
+        _run([*_ruff_cmd(), "check", "--no-cache", "."], cwd=dest)
+        _run([*_ruff_cmd(), "format", "--check", "--no-cache", "."], cwd=dest)
 
     if variant.answers["publish_crates_io"]:
         _run(["cargo", "publish", "--dry-run", "--locked", "--allow-dirty"], cwd=dest)
@@ -368,11 +372,11 @@ def _assert_layout(dest: pathlib.Path, variant: Variant) -> None:
         )
 
     if variant.answers.get("python_wheel"):
-        _assert_pyproject_license(dest, variant)
+        _assert_pyproject(dest, variant)
 
 
-def _assert_pyproject_license(dest: pathlib.Path, variant: Variant) -> None:
-    """Assert the rendered `pyproject.toml` uses static PEP 639 license metadata."""
+def _assert_pyproject(dest: pathlib.Path, variant: Variant) -> None:
+    """Assert the rendered `pyproject.toml` sets PEP 639 license, pytest, Ruff, and uv defaults."""
     pyproject = tomllib.loads((dest / "pyproject.toml").read_text(encoding="utf-8"))
     project = pyproject.get("project", {})
     expected_license = str(variant.answers["license"])
@@ -395,13 +399,26 @@ def _assert_pyproject_license(dest: pathlib.Path, variant: Variant) -> None:
         raise SystemExit(
             f"[{variant.name}] pyproject.toml must not emit legacy License :: classifiers"
         )
-    include = pyproject.get("tool", {}).get("maturin", {}).get("include", [])
+    tools = pyproject.get("tool", {})
+    include = tools.get("maturin", {}).get("include", [])
     if any(
         (entry.get("path") if isinstance(entry, dict) else entry) == "LICENSE"
         for entry in include
     ):
         raise SystemExit(
             f"[{variant.name}] pyproject.toml tool.maturin.include must not duplicate LICENSE"
+        )
+    if tools.get("pytest", {}).get("ini_options", {}).get("testpaths") != ["tests"]:
+        raise SystemExit(
+            f"[{variant.name}] pyproject.toml must set [tool.pytest.ini_options] testpaths = ['tests']"
+        )
+    if tools.get("ruff", {}).get("line-length") != 100:
+        raise SystemExit(
+            f"[{variant.name}] pyproject.toml must set [tool.ruff] line-length = 100"
+        )
+    if tools.get("uv", {}).get("managed") is not False:
+        raise SystemExit(
+            f"[{variant.name}] pyproject.toml must set [tool.uv] managed = false"
         )
 
 
@@ -411,6 +428,50 @@ def _assert_clean_newlines(text: str, label: str) -> None:
 
 
 def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:
+    """Verify ambient uv/pytest behavior, then build and test the wheel and sdist for `pkg_name`."""
+    pytest_base = [
+        "uv",
+        "run",
+        "--no-project",
+        "--with",
+        "pytest>=8.3,<10",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+    ]
+    # Ambient `uv run` must not invoke maturin or create `.venv` / `uv.lock`.
+    _run(["uv", "run", "python", "-c", "pass"], cwd=dest)
+    for unwanted in (".venv", "uv.lock"):
+        if (dest / unwanted).exists():
+            raise SystemExit(
+                f"Ambient `uv run` unexpectedly created `{unwanted}` with [tool.uv] managed = false"
+            )
+    # Ambient bare `pytest` ignores tests/wheel (exit 5: no tests collected),
+    # while still running sibling unit tests under `tests/`.
+    _run(pytest_base, cwd=dest, expected_exit_code=5)
+    smoke_test = dest / "tests" / "test_smoke.py"
+    smoke_test.write_text(
+        "def test_smoke() -> None:\n    assert True\n", encoding="utf-8"
+    )
+    try:
+        _run(pytest_base, cwd=dest)
+    finally:
+        smoke_test.unlink(missing_ok=True)
+    # Explicit `pytest tests/wheel` without artifact flags must fail closed with UsageError.
+    missing_flags_out = _run(
+        [*pytest_base, "tests/wheel"],
+        cwd=dest,
+        expect_failure=True,
+        capture=True,
+    )
+    if (
+        "at least one of --wheel-dir or --sdist-dir is required"
+        not in missing_flags_out
+    ):
+        raise SystemExit(
+            "Explicit `pytest tests/wheel` without flags must fail closed with UsageError"
+        )
     _run(["cargo", "build", "--locked", "--release", "--bin", pkg_name], cwd=dest)
     _run(
         [
@@ -440,15 +501,7 @@ def _verify_wheel_build(dest: pathlib.Path, pkg_name: str) -> None:
     )
     _run(
         [
-            "uv",
-            "run",
-            "--no-project",
-            "--with",
-            "pytest>=8.3,<10",
-            "pytest",
-            "-q",
-            "-p",
-            "no:cacheprovider",
+            *pytest_base,
             "tests/wheel",
             "--wheel-dir",
             "dist/wheels",
@@ -652,6 +705,12 @@ def _omnicoach_cmd() -> Sequence[str]:
     return ("uvx", "--from", OMNICOACH_SPEC, "omnicoach")
 
 
+def _ruff_cmd() -> Sequence[str]:
+    if shutil.which("ruff"):
+        return ("ruff",)
+    return ("uvx", "--from", RUFF_SPEC, "ruff")
+
+
 def _zizmor_cmd() -> Sequence[str]:
     zizmor = ("zizmor",) if shutil.which("zizmor") else ("uvx", "zizmor")
     return (*zizmor, "--offline", "--strict-collection")
@@ -663,6 +722,7 @@ def _run(
     cwd: pathlib.Path,
     extra_env: Mapping[str, str] | None = None,
     expect_failure: bool = False,
+    expected_exit_code: int | None = None,
     capture: bool = False,
 ) -> str:
     """Run `cmd` and return its combined output when `capture` is set.
@@ -672,12 +732,17 @@ def _run(
         cwd: Working directory for the command.
         extra_env: Environment variables added to the inherited environment.
         expect_failure: When true, require a non-zero exit instead of success.
+        expected_exit_code: When set, require this exact exit code (mutually exclusive with
+            `expect_failure=True`).
         capture: When true, collect stdout and stderr, echo them after the command exits, and
             return them; otherwise stream output live and return an empty string.
 
     Raises:
+        ValueError: Both `expect_failure=True` and `expected_exit_code` were specified.
         SystemExit: The command did not exit as expected.
     """
+    if expect_failure and expected_exit_code is not None:
+        raise ValueError("Pass either expect_failure or expected_exit_code, not both")
     env = os.environ.copy()
     env.setdefault("CARGO_NET_RETRY", "10")
     if extra_env:
@@ -696,7 +761,13 @@ def _run(
     )
     output = completed.stdout or ""
     print(output, end="", flush=True)
-    if (completed.returncode != 0) != expect_failure:
+    if expected_exit_code is not None:
+        if completed.returncode != expected_exit_code:
+            raise SystemExit(
+                f"Expected exit code {expected_exit_code} (got {completed.returncode}) in {cwd}: "
+                f"{' '.join(cmd)}"
+            )
+    elif (completed.returncode != 0) != expect_failure:
         expectation = "fail" if expect_failure else "succeed"
         raise SystemExit(
             f"Expected command to {expectation} (exit {completed.returncode}) in {cwd}: {' '.join(cmd)}"
