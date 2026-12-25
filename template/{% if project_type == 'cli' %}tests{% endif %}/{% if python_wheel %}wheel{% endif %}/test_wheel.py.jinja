@@ -56,10 +56,7 @@ CLOSED_PIPE_CASES = (
 def wheel_cli_outcomes(installed_venv: Venv) -> dict[tuple[str, ...], Outcome]:
     """Run each `CLI_CASES` invocation once per installed-wheel session."""
     executable = str(installed_venv.executable("{{ package_name }}"))
-    return {
-        tuple(case.args): installed_venv.run([executable, *case.args])
-        for case in CLI_CASES
-    }
+    return {tuple(case.args): installed_venv.run([executable, *case.args]) for case in CLI_CASES}
 
 
 @pytest.fixture(scope="session")

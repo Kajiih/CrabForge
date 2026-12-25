@@ -25,6 +25,28 @@ pkg-url = "{ repo }/releases/download/v{ version }/{ name }-x86_64-unknown-linux
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-aarch64-unknown-linux-musl.tar.gz"
 {% endif %}
 
+[lib]
+name = "{{ crate_name }}"
+path = "src/lib.rs"
+{% if project_type == 'cli' %}
+
+[[bin]]
+name = "{{ package_name }}"
+path = "src/bin/{{ package_name }}.rs"
+{% endif %}
+
+[dependencies]
+{% if project_type == 'cli' %}
+clap = { version = "4.6", features = ["derive"] }
+{% endif %}
+omnicoach-arch = "0.0.1"
+
+[dev-dependencies]
+pretty_assertions = "1.4"
+
+[lints]
+workspace = true
+
 [workspace]
 resolver = "3"
 {% if python_wheel %}
@@ -74,28 +96,6 @@ unused_qualifications = "deny"
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 private_intra_doc_links = "deny"
-
-[lib]
-name = "{{ crate_name }}"
-path = "src/lib.rs"
-{% if project_type == 'cli' %}
-
-[[bin]]
-name = "{{ package_name }}"
-path = "src/bin/{{ package_name }}.rs"
-{% endif %}
-
-[dependencies]
-{% if project_type == 'cli' %}
-clap = { version = "4.6", features = ["derive"] }
-{% endif %}
-omnicoach-arch = "0.0.1"
-
-[dev-dependencies]
-pretty_assertions = "1.4"
-
-[lints]
-workspace = true
 {% if project_type == 'cli' %}
 
 [profile.release]
